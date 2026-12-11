@@ -251,7 +251,7 @@ class Account(LatLongModel):
             query = query.dicts()
         elif timestamp > 0:
             query = query.where(
-                (Account.last_scanned > datetime.datetime.utcfromtimestamp(timestamp / 1000))
+                (Account.last_scanned > datetime.datetime.fromtimestamp(timestamp / 1000, datetime.UTC).replace(tzinfo=None))
                 & (Account.latitude >= sw_lat)
                 & (Account.longitude >= sw_lng)
                 & (Account.latitude <= ne_lat)
@@ -590,7 +590,7 @@ class Location(LatLongModel):
             query = query.dicts()
         elif timestamp > 0:
             query = query.where(
-                (Location.last_scanned > datetime.datetime.utcfromtimestamp(timestamp / 1000))
+                (Location.last_scanned > datetime.datetime.fromtimestamp(timestamp / 1000, datetime.UTC).replace(tzinfo=None))
                 & (Location.latitude >= sw_lat)
                 & (Location.longitude >= sw_lng)
                 & (Location.latitude <= ne_lat)
@@ -787,12 +787,12 @@ class ScannedLocation(LatLongModel):
     def get_recent(
         sw_lat, sw_lng, ne_lat, ne_lng, timestamp=0, o_sw_lat=None, o_sw_lng=None, o_ne_lat=None, o_ne_lng=None
     ):
-        active_time = datetime.datetime.utcnow() - datetime.timedelta(minutes=15)
+        active_time = datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - datetime.timedelta(minutes=15)
         if timestamp > 0:
             query = (
                 ScannedLocation.select()
                 .where(
-                    (ScannedLocation.last_modified >= datetime.datetime.utcfromtimestamp(timestamp / 1000))
+                    (ScannedLocation.last_modified >= datetime.datetime.fromtimestamp(timestamp / 1000, datetime.UTC).replace(tzinfo=None))
                     & (ScannedLocation.latitude >= sw_lat)
                     & (ScannedLocation.longitude >= sw_lng)
                     & (ScannedLocation.latitude <= ne_lat)
@@ -987,7 +987,7 @@ class ScannedLocation(LatLongModel):
     @staticmethod
     def reset_bands(scan_loc):
         scan_loc["done"] = False
-        scan_loc["last_modified"] = datetime.datetime.utcnow()
+        scan_loc["last_modified"] = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
         for i in range(1, 6):
             scan_loc["band" + str(i)] = -1
 
@@ -1072,7 +1072,7 @@ def db_clean_accounts(age_hours):
     log.debug("Beginning cleanup of old account data.")
     start_timer = default_timer()
 
-    account_info_timeout = datetime.datetime.utcnow() - datetime.timedelta(hours=age_hours)
+    account_info_timeout = datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - datetime.timedelta(hours=age_hours)
 
     with Account.database().execution_context():
         query = Account.delete().where(Account.last_scanned < account_info_timeout)

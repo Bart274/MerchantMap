@@ -2,7 +2,7 @@ import calendar
 import logging
 import json
 
-from datetime import datetime
+from datetime import UTC, datetime
 from bisect import bisect_left
 from flask import (
     Flask,
@@ -163,7 +163,7 @@ class MerchantApp(Flask):
         return "wrong"
 
     def parse_map_game_data(self, data, ip):
-        now_date = datetime.utcnow()
+        now_date = datetime.now(UTC).replace(tzinfo=None)
 
         accounts = {}
         locations = {}
@@ -526,7 +526,7 @@ class MerchantApp(Flask):
         if args.on_demand_timeout > 0:
             self.control_flags["on_demand"].clear()
 
-        d = {"timestamp": datetime.utcnow()}
+        d = {"timestamp": datetime.now(UTC).replace(tzinfo=None)}
 
         # Request time of previous request.
         if request.args.get("timestamp"):
@@ -658,7 +658,7 @@ class MerchantApp(Flask):
 
         playerid = request.form.get("playerid", "")
 
-        d = {"timestamp": datetime.utcnow()}
+        d = {"timestamp": datetime.now(UTC).replace(tzinfo=None)}
 
         log.info(f"Loading the settlements with account {playerid}")
 
@@ -681,7 +681,7 @@ class MerchantApp(Flask):
 
         playerid = request.form.get("playerid", "")
 
-        d = {"timestamp": datetime.utcnow()}
+        d = {"timestamp": datetime.now(UTC).replace(tzinfo=None)}
 
         log.info(f"Loading the herds with account {playerid}")
 
@@ -704,7 +704,7 @@ class MerchantApp(Flask):
 
         playerid = request.form.get("playerid", "")
 
-        d = {"timestamp": datetime.utcnow()}
+        d = {"timestamp": datetime.now(UTC).replace(tzinfo=None)}
 
         log.info(f"Loading the ruines with account {playerid}")
 
