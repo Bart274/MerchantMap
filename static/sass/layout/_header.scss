@@ -143,8 +143,16 @@
         color: _palette(accent2, fg-bold);
       }
 
-      i {
+      i,
+      .page-icon {
         margin-right: 0.35em;
+      }
+
+      .page-icon {
+        border-radius: 5px;
+        height: 1.7em;
+        vertical-align: middle;
+        width: 1.7em;
       }
     }
 
@@ -156,7 +164,8 @@
           display: none;
         }
 
-        i {
+        i,
+        .page-icon {
           margin-right: 0;
         }
       }

@@ -52,9 +52,9 @@
         {% set playerid = request.args.get('playerid', '') %}
         {% if playerid %}
         <div class="player-pages">
-          <a href="settlements?playerid={{ playerid|urlencode }}" title="Settlements of this player" target="_blank" rel="noopener"><i class="fa fa-home fa-fw"></i><span class="label">Settlements</span></a>
-          <a href="herds?playerid={{ playerid|urlencode }}" title="Herds of this player" target="_blank" rel="noopener"><i class="fa fa-paw fa-fw"></i><span class="label">Herds</span></a>
-          <a href="ruines?playerid={{ playerid|urlencode }}" title="Ruines of this player" target="_blank" rel="noopener"><i class="fa fa-university fa-fw"></i><span class="label">Ruines</span></a>
+          <a href="settlements?playerid={{ playerid|urlencode }}" title="Settlements of this player" target="_blank" rel="noopener"><img class="page-icon" src="{{ url_for('static', filename='images/appicons/settlements_64x64.png').lstrip('/') }}" alt=""><span class="label">Settlements</span></a>
+          <a href="herds?playerid={{ playerid|urlencode }}" title="Herds of this player" target="_blank" rel="noopener"><img class="page-icon" src="{{ url_for('static', filename='images/appicons/herds_64x64.png').lstrip('/') }}" alt=""><span class="label">Herds</span></a>
+          <a href="ruines?playerid={{ playerid|urlencode }}" title="Ruines of this player" target="_blank" rel="noopener"><img class="page-icon" src="{{ url_for('static', filename='images/appicons/ruines_64x64.png').lstrip('/') }}" alt=""><span class="label">Ruines</span></a>
         </div>
         {% endif %}
       </header>
