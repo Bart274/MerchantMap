@@ -1,0 +1,20 @@
+{#- Header bar shared by the map and the pages of a player (settlements, herds, ruines).
+    show_options: shows the Options button that opens the side panel of the map.
+    map_href: where the title links to; the map of the same player when not given.
+    active_page: the page shown, highlighted in the links.
+    link_target: the target of the page links, e.g. "_blank" to open them in a new tab. -#}
+{%- set playerid = request.args.get('playerid', '') %}
+{%- set map_link = map_href or ('./?playerid=' ~ (playerid|urlencode) if playerid else './') %}
+      <header id="header">
+        {% if show_options %}
+        <a href="#nav"><span class="label">Options</span></a>
+        {% endif %}
+        <h1><a href="{{ map_link }}"{% if not show_options %} title="Back to the map"{% endif %}>{{mapname}}<img class='merchant icon' src="{{ url_for('static', filename='images/merchant.png').lstrip('/') }}" alt=""></a></h1>
+        {% if playerid %}
+        <div class="player-pages">
+          {% for page, label in [('settlements', 'Settlements'), ('herds', 'Herds'), ('ruines', 'Ruines')] %}
+          <a href="{{ page }}?playerid={{ playerid|urlencode }}" title="{{ label }} of this player"{% if page == active_page %} class="active"{% endif %}{% if link_target %} target="{{ link_target }}" rel="noopener"{% endif %}><img class="page-icon" src="{{ url_for('static', filename='images/appicons/' ~ page ~ '_64x64.png').lstrip('/') }}" alt=""><span class="label">{{ label }}</span></a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </header>

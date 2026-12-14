@@ -34,6 +34,7 @@
         <meta name="theme-color" content="#3b3b3b">
     </head>
     <body class="settlementsPage">
+        {% with active_page='settlements' %}{% include '_page_header.html' %}{% endwith %}
         <div align="center">
             <span id="resultcount">0 Settlements found.</span>
             <div id="loader_placeholder">

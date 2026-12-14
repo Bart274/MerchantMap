@@ -8,6 +8,107 @@ html, body {
   font-family: $m-font-text;
 }
 
+$m-header-height: 56px;
+
+body {
+  padding-top: $m-header-height;
+}
+
+// Header bar, as on the map: title back to the map, links to the pages of the player.
+#header {
+  background: linear-gradient(180deg, $m-bg-secondary 0%, $m-bg 100%);
+  border-bottom: 2px solid $m-border-gold;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  box-sizing: border-box;
+  color: $m-text-tan;
+  height: $m-header-height;
+  left: 0;
+  line-height: $m-header-height - 2px;
+  padding: 0 0.75em;
+  position: fixed;
+  top: 0;
+  width: 100%;
+  z-index: 10;
+
+  h1 {
+    display: inline-block;
+    font-family: $m-font-title;
+    font-size: 1.35em;
+    margin: 0;
+
+    a {
+      color: $m-gold;
+      text-decoration: none;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    }
+  }
+
+  .merchant.icon {
+    height: 32px;
+    margin-left: 6px;
+    vertical-align: middle;
+    width: 32px;
+  }
+
+  .player-pages {
+    float: right;
+
+    a {
+      color: inherit;
+      display: inline-block;
+      font-weight: 700;
+      padding: 0 0.75em;
+      text-decoration: none;
+
+      &:hover,
+      &.active {
+        color: $m-gold;
+      }
+
+      &.active .label {
+        border-bottom: 2px solid $m-gold;
+      }
+    }
+
+    .page-icon {
+      border-radius: 5px;
+      height: 1.7em;
+      margin-right: 0.35em;
+      vertical-align: middle;
+      width: 1.7em;
+    }
+  }
+
+  @media screen and (max-width: 480px) {
+    h1 {
+      font-size: 1.1em;
+    }
+
+    .merchant.icon {
+      height: 24px;
+      width: 24px;
+    }
+
+    .player-pages {
+      a {
+        padding: 0 0.4em;
+      }
+
+      .label {
+        display: none;
+      }
+
+      .page-icon {
+        margin-right: 0;
+      }
+
+      a.active .page-icon {
+        box-shadow: 0 0 0 2px $m-gold;
+      }
+    }
+  }
+}
+
 a {
   color: $m-gold;
 
@@ -84,7 +185,7 @@ table, th, td {
     font-family: $m-font-title;
     font-weight: 700;
     position: sticky;
-    top: 0;
+    top: $m-header-height;
     z-index: 1;
   }
 
