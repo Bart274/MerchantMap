@@ -1,0 +1,124 @@
+// Merchant game theme: the colours and fonts of the Merchant app (theme module of the 3.11.1 bundle).
+// Plain Sass only, so the list page stylesheets that do not load the skel libs can import it too.
+
+// Fonts shipped with the app: Tienne for titles, Nunito for text. Paths are relative to static/dist/css/.
+@font-face {
+  font-family: 'Nunito';
+  src: url('../../fonts/Nunito-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito';
+  src: url('../../fonts/Nunito-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito';
+  src: url('../../fonts/Nunito-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Tienne';
+  src: url('../../fonts/Tienne-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Tienne';
+  src: url('../../fonts/Tienne-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+$m-font-text: 'Nunito', 'Open Sans', sans-serif;
+$m-font-title: 'Tienne', Georgia, serif;
+
+// Dark panels.
+$m-bg: #1c1713;
+$m-bg-darker: #221c17;
+$m-bg-secondary: #28211b;
+$m-bg-tertiary: #352c24;
+$m-bg-pressable: #463728;
+
+// Borders.
+$m-border: #463b31;
+$m-border-gold: #8b6914;
+$m-border-static: #342b24;
+
+// Text on dark panels.
+$m-text: #f5ecdc;
+$m-text-secondary: #b2a38b;
+$m-text-tan: #cdbfa6;
+$m-text-tan-muted: #c9a96e;
+$m-text-disabled: #5a5a5a;
+
+// Accents.
+$m-gold: #d8b04a;
+$m-gold-bright: #ffc800;
+$m-green: #4ade80;
+$m-green-dark: #6b8e23;
+$m-red: #ff6b6b;
+$m-orange: #ff9f43;
+$m-blue: #3b82f6;
+$m-purple: #a855f7;
+
+// Parchment panels (scrolls, popups).
+$m-parchment: #e8d9b6;
+$m-parchment-light: #f5e6c8;
+$m-parchment-title: #4a3520;
+$m-parchment-text: #5a4530;
+$m-parchment-border: #c9a96e;
+$m-parchment-link: #8b4513;
+
+// Metal buttons.
+$m-button-surface: #252923;
+$m-button-pressed: #30342d;
+$m-button-metal: #62675a;
+$m-button-highlight: #aaa995;
+$m-button-shade: #171b16;
+
+@mixin m-panel {
+  background: $m-bg-darker;
+  color: $m-text;
+  font-family: $m-font-text;
+}
+
+@mixin m-parchment {
+  background: linear-gradient(180deg, $m-parchment-light 0%, $m-parchment 100%);
+  color: $m-parchment-text;
+  font-family: $m-font-text;
+}
+
+@mixin m-button {
+  background: linear-gradient(180deg, $m-button-pressed 0%, $m-button-surface 100%);
+  border: 1px solid $m-button-metal;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(170, 169, 149, 0.35), inset 0 -2px 0 $m-button-shade, 0 2px 4px rgba(0, 0, 0, 0.4);
+  color: $m-text;
+  font-family: $m-font-text;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+
+  &:hover {
+    background: linear-gradient(180deg, #3b4038 0%, $m-button-pressed 100%);
+    border-color: $m-button-highlight;
+  }
+
+  &:active {
+    background: $m-button-surface;
+    box-shadow: inset 0 2px 3px $m-button-shade;
+  }
+}
+
+// Tinted cell for a status: a light wash of the colour, with the colour as text.
+@mixin m-status($color, $alpha: 0.16) {
+  background-color: rgba($color, $alpha);
+  color: $color;
+}

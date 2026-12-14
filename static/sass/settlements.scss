@@ -126,3 +126,6 @@ html, body {
     padding: 0;
 }
 
+// Merchant game theme, last so it overrides the rules above.
+@import 'libs/merchant-theme';
+@import 'merchant-list';

@@ -57,3 +57,7 @@
 @import 'layout/location';
 
 @import 'move-bar-sprite.scss';
+
+// Merchant game theme, last so it overrides the rules above.
+@import 'libs/merchant-theme';
+@import 'merchant-map';

@@ -1,0 +1,278 @@
+// Merchant game theme for the map page: dark panels with gold accents, parchment popups, metal buttons.
+// Imported last by main.scss, so it overrides the template rules above it.
+
+body, input, select, textarea {
+  font-family: $m-font-text;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: $m-font-title;
+}
+
+a {
+  color: $m-gold;
+}
+
+// Header bar.
+#header {
+  background: linear-gradient(180deg, $m-bg-secondary 0%, $m-bg 100%);
+  border-bottom: 2px solid $m-border-gold;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  color: $m-text-tan;
+
+  > h1 {
+    color: $m-gold;
+    font-family: $m-font-title;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  }
+
+  > a:hover,
+  .player-pages a:hover {
+    color: $m-gold;
+  }
+
+  > a + a[href="#nav"]:last-child,
+  > a + a[href="#find"]:last-child,
+  > a + a[href="#stats"]:last-child {
+    border-left-color: $m-border;
+  }
+}
+
+// Side panels: options on the left, account and location details on the right.
+#nav,
+#account-details,
+#location-details {
+  @include m-panel;
+  border-color: $m-border-gold;
+  scrollbar-color: $m-border $m-bg;
+
+  h3,
+  p {
+    color: $m-text;
+    font-family: $m-font-text;
+  }
+
+  .close {
+    color: $m-text-secondary;
+
+    &:hover {
+      color: $m-gold;
+    }
+  }
+
+  &.visible {
+    box-shadow: 0 0 1.5em 0 rgba(0, 0, 0, 0.7);
+  }
+
+  tbody tr {
+    &:nth-child(4n+1),
+    &:nth-child(odd) {
+      border-top-color: $m-border;
+    }
+
+    &:last-child {
+      border-bottom-color: $m-border;
+    }
+
+    &:nth-child(4n+1),
+    &:nth-child(4n+2) {
+      background-color: rgba(255, 255, 255, 0.03);
+    }
+  }
+
+  .location,
+  .account {
+    color: $m-text-tan;
+
+    &.name {
+      color: $m-gold;
+      font-family: $m-font-title;
+      text-decoration: none;
+    }
+
+    &.img {
+      border-color: $m-gold;
+    }
+  }
+}
+
+#nav {
+  border-right: 2px solid $m-border-gold;
+}
+
+#account-details,
+#location-details {
+  border-left: 2px solid $m-border-gold;
+}
+
+// Accordion of the options panel (jQuery UI).
+#nav {
+  .ui-accordion-header {
+    background: $m-bg-secondary;
+    border: 1px solid $m-border;
+    color: $m-text-tan;
+    font-family: $m-font-title;
+    margin-top: 4px;
+
+    &.ui-state-hover {
+      background: $m-bg-tertiary;
+      color: $m-text;
+    }
+
+    &.ui-state-active {
+      background: $m-bg-tertiary;
+      border-color: $m-border-gold;
+      border-left: 4px solid $m-gold;
+      color: $m-gold;
+    }
+
+    .ui-icon {
+      filter: invert(85%) sepia(30%);
+    }
+  }
+
+  .ui-accordion-content,
+  .ui-widget-content {
+    background: transparent;
+    border-color: $m-border;
+    color: $m-text;
+  }
+
+  select {
+    background: $m-bg-secondary;
+    border: 1px solid $m-border;
+    border-radius: 4px;
+    color: $m-text;
+  }
+}
+
+// On/off switches: a dark track that turns gold when on.
+.onoffswitch {
+  .onoffswitch-label {
+    background-color: $m-bg-tertiary;
+    border-color: $m-border;
+  }
+
+  .onoffswitch-label:before {
+    background: $m-text-secondary;
+    border-color: $m-border;
+  }
+}
+
+.onoffswitch-checkbox:checked + .onoffswitch-label,
+#nav .onoffswitch-checkbox:checked + .onoffswitch-label {
+  background-color: $m-gold;
+  border-color: $m-border-gold;
+}
+
+.onoffswitch-checkbox:checked + .onoffswitch-label:before,
+#nav .onoffswitch-checkbox:checked + .onoffswitch-label:before {
+  background: $m-text;
+  border-color: $m-border-gold;
+}
+
+// Multi-selects of the options panel (select2). The dropdown is attached to the body.
+.select2-container--default {
+  .select2-selection--multiple,
+  .select2-selection--single {
+    background: $m-bg-secondary;
+    border-color: $m-border;
+    color: $m-text;
+  }
+
+  &.select2-container--focus .select2-selection--multiple {
+    border-color: $m-border-gold;
+  }
+
+  .select2-selection--multiple .select2-selection__choice {
+    background-color: $m-bg-pressable !important;
+    border-color: $m-border-gold;
+    color: $m-text;
+  }
+
+  .select2-selection--multiple .select2-selection__choice__remove {
+    color: $m-gold !important;
+  }
+
+  .select2-search--inline .select2-search__field {
+    color: $m-text;
+  }
+
+  .select2-results__option[aria-selected=true] {
+    background-color: $m-bg-tertiary;
+    color: $m-text-secondary;
+  }
+
+  .select2-results__option--highlighted[aria-selected] {
+    background-color: $m-bg-pressable !important;
+    color: $m-gold;
+  }
+}
+
+.select2-dropdown {
+  background: $m-bg-darker;
+  border-color: $m-border-gold;
+  color: $m-text;
+}
+
+// Buttons.
+input[type="submit"],
+input[type="reset"],
+input[type="button"],
+button,
+.button {
+  @include m-button;
+  color: $m-text !important;
+}
+
+.fab {
+  background: $m-bg;
+  border: 2px solid $m-border-gold;
+  color: $m-gold;
+}
+
+// Marker popups: parchment, as the scrolls of the game. Google Maps info windows and Leaflet popups.
+.gm-style .gm-style-iw-c,
+.leaflet-popup-content-wrapper {
+  @include m-parchment;
+  border: 1px solid $m-parchment-border;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.gm-style .gm-style-iw-tc::after,
+.leaflet-popup-tip {
+  background: $m-parchment;
+}
+
+.gm-style .gm-style-iw-d,
+.leaflet-popup-content {
+  color: $m-parchment-text;
+  font-family: $m-font-text;
+}
+
+.gm-style-iw,
+.leaflet-popup-content {
+  .location,
+  .account {
+    color: $m-parchment-text;
+
+    &.name {
+      color: $m-parchment-title;
+      font-family: $m-font-title;
+      font-weight: 700;
+    }
+
+    &.img.sprite {
+      border-color: $m-gold;
+    }
+
+    &.info span {
+      color: $m-parchment-text;
+    }
+  }
+
+  a {
+    color: $m-parchment-link;
+    font-weight: 700;
+  }
+}

@@ -1,0 +1,151 @@
+// Merchant game theme for the list pages (herds, ruines, settlements, premium and last scanned locations).
+// Imported last by each list page stylesheet, after libs/merchant-theme, so it overrides their defaults.
+
+html, body {
+  background: radial-gradient(ellipse at top, $m-bg-secondary 0%, $m-bg 60%) fixed;
+  background-color: $m-bg;
+  color: $m-text;
+  font-family: $m-font-text;
+}
+
+a {
+  color: $m-gold;
+
+  &:hover {
+    color: $m-gold-bright;
+  }
+}
+
+#resultcount {
+  color: $m-gold;
+  display: inline-block;
+  font-family: $m-font-title;
+  font-size: 1.25em;
+  font-weight: 700;
+  margin: 12px 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.loader {
+  border-color: $m-bg-tertiary;
+  border-top-color: $m-gold;
+}
+
+button {
+  @include m-button;
+}
+
+// Filter buttons of the herds and ruines pages: a metal button with the state colour as a bar at the bottom.
+#herd-filters,
+#ruine-filters {
+  margin: 12px 0 4px;
+
+  button {
+    @include m-button;
+    border-bottom-width: 4px;
+    margin: 0 4px;
+    padding: 10px 16px;
+
+    &.done {
+      border-bottom-color: $m-green;
+    }
+
+    &.notdone {
+      border-bottom-color: $m-red;
+    }
+
+    &.unknown {
+      border-bottom-color: $m-blue;
+    }
+
+    &.inactive {
+      border-bottom-color: $m-text-disabled;
+      color: $m-text-secondary;
+      opacity: 0.45;
+      text-decoration: line-through;
+    }
+  }
+}
+
+table, th, td {
+  border: 1px solid $m-border;
+}
+
+#myTable {
+  background: $m-bg-darker;
+  border: 1px solid $m-border-gold;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  font-size: 16px;
+
+  th {
+    background: $m-bg-secondary;
+    border-bottom: 2px solid $m-border-gold;
+    color: $m-gold;
+    font-family: $m-font-title;
+    font-weight: 700;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  tr {
+    border-bottom: 1px solid $m-border;
+  }
+
+  tbody tr:nth-child(even) {
+    background: $m-bg-secondary;
+  }
+
+  tr.header,
+  tbody tr:hover {
+    background: $m-bg-tertiary;
+  }
+
+  .sprite {
+    vertical-align: middle;
+  }
+
+  // Status cells.
+  .done,
+  .populated {
+    @include m-status($m-green);
+  }
+
+  .almost_populated {
+    @include m-status($m-green, 0.08);
+  }
+
+  .notdone,
+  .outdated,
+  .full,
+  .corrupted {
+    @include m-status($m-red);
+  }
+
+  .almost_full,
+  .almost_corrupted {
+    @include m-status($m-orange);
+  }
+
+  .unknown,
+  .unscanned,
+  .wayvessel {
+    @include m-status(#82b0f9);
+  }
+
+  .keep {
+    @include m-status(#c185f9);
+  }
+
+  .taken {
+    @include m-status($m-gold);
+  }
+
+  .reclaimed {
+    @include m-status($m-text-secondary);
+  }
+
+  .unexplored {
+    @include m-status($m-text-tan, 0.08);
+  }
+}
