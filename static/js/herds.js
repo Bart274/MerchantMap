@@ -1,4 +1,61 @@
 var rawDataIsLoading = false
+var refreshPending = false
+
+// Gentle states shown: done, notdone, unknown. Kept in the browser between visits.
+var allGentleStates = ['done', 'notdone', 'unknown']
+var gentleStatesStoreKey = 'herds_gentle_states'
+var gentleStates = loadGentleStates()
+
+function loadGentleStates() {
+  try {
+    var stored = JSON.parse(localStorage.getItem(gentleStatesStoreKey))
+    if (Array.isArray(stored)) {
+      return stored.filter(function (state) {
+        return allGentleStates.indexOf(state) !== -1
+      })
+    }
+  } catch (e) {
+    // Unreadable value: fall back to every state.
+  }
+  return allGentleStates.slice()
+}
+
+function saveGentleStates() {
+  localStorage.setItem(gentleStatesStoreKey, JSON.stringify(gentleStates))
+}
+
+function updateFilterButtons() {
+  $('.herd-filter').each(function () {
+    $(this).toggleClass('inactive', gentleStates.indexOf($(this).data('state')) === -1)
+  })
+}
+
+function toggleGentleState(state) {
+  var index = gentleStates.indexOf(state)
+  if (index === -1) {
+    gentleStates.push(state)
+  } else {
+    gentleStates.splice(index, 1)
+  }
+  saveGentleStates()
+  updateFilterButtons()
+  applyFilter()
+  if (index === -1) {
+    // Selected again: the herds of that state are not loaded, fetch them now.
+    refreshHerds()
+  }
+}
+
+function refreshHerds() {
+  if (rawDataIsLoading) {
+    // The running request uses the previous filters: fetch again once it is over.
+    refreshPending = true
+    return
+  }
+  loadRawData().done(function (result) {
+    showHerds(result)
+  })
+}
 
 // Raw data updating
 var minUpdateDelay = 30000 // Minimum delay between updates (in ms).
@@ -98,7 +155,8 @@ function loadRawData() {
         url: 'raw_herds',
         type: 'post',
         data: {
-            'playerid': playeridparam
+            'playerid': playeridparam,
+            'gentle_states': gentleStates.join(',')
         },
         dataType: 'json',
         beforeSend: function () {
@@ -110,6 +168,10 @@ function loadRawData() {
         },
         complete: function () {
             rawDataIsLoading = false
+            if (refreshPending) {
+                refreshPending = false
+                refreshHerds()
+            }
         }
     })
 }
@@ -135,6 +197,11 @@ function updateHerds() {
  * Document ready
  */
 $(document).ready(function () {
+  updateFilterButtons()
+  $('.herd-filter').on('click', function () {
+    toggleGentleState($(this).data('state'))
+  })
+
   loadRawData().done(function (result) {
     showHerds(result)
     window.setTimeout(updateHerds, minUpdateDelay)
@@ -152,12 +219,13 @@ function applyFilter(){
   notdonecount = 0;
   unknowncount = 0;
 
-  $("#myTable tbody tr").show();
   $("#myTable tbody tr").each(function () {
     var row = $(this).eq(0);
-    if (row.is(":visible")) {
-        resultcount += 1;
+    row.toggle(gentleStates.indexOf(row.attr('actiontype')) !== -1);
+    if (!row.is(":visible")) {
+        return;
     }
+    resultcount += 1;
     if (row.attr('actiontype') == 'unknown') {
         unknowncount += 1;
     }

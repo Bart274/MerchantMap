@@ -385,7 +385,17 @@ class Location(LatLongModel):
         return latitude, longitude
 
     @staticmethod
-    def _get_locations_with_occupation(player_id, min_occupation_id=0, max_occupation_id=9999):
+    def _get_locations_with_occupation(
+        player_id, min_occupation_id=0, max_occupation_id=9999, action_field=None, action_states=None
+    ):
+        """Return the locations with an occupation in the range, keyed by location uuid.
+
+        action_states limits the result to locations whose state for the action_field of player_id is in it: "done",
+        "notdone" or "unknown" (no action known). None returns every state.
+        """
+        if action_field and action_states is not None and not action_states:
+            return {}
+
         query = (
             Location.select()
             .where((Location.occupation_id >= min_occupation_id) & (Location.occupation_id <= max_occupation_id))
@@ -425,6 +435,26 @@ class Location(LatLongModel):
             location_actions[b["location_id"]] = b
 
         for b in query:
+            b["actions_known"] = b["uuid"] in location_actions
+            b["actions"] = location_actions.get(
+                b["uuid"],
+                {
+                    "gentle_done": False,
+                    "excavate_done": False,
+                },
+            )
+
+            # Filter before the costly work below.
+            if action_field and action_states is not None:
+                if not b["actions_known"]:
+                    action_state = "unknown"
+                elif b["actions"][action_field]:
+                    action_state = "done"
+                else:
+                    action_state = "notdone"
+                if action_state not in action_states:
+                    continue
+
             if args.china:
                 b["latitude"], b["longitude"] = transform_from_wgs_to_gcj(b["latitude"], b["longitude"])
             b["latitude"] = round(b["latitude"], 5)
@@ -436,15 +466,6 @@ class Location(LatLongModel):
 
             b["sprite"] = Location._result_to_sprite(b)
             b["land_type_name"] = Location._result_to_land_type_name(b)
-
-            b["actions_known"] = b["uuid"] in location_actions
-            b["actions"] = location_actions.get(
-                b["uuid"],
-                {
-                    "gentle_done": False,
-                    "excavate_done": False,
-                },
-            )
 
             if b["occupation_id"] == 20:
                 b["name"] = "Donkeys"
@@ -483,12 +504,12 @@ class Location(LatLongModel):
         return locations
 
     @staticmethod
-    def get_herds(player_id):
-        return Location._get_locations_with_occupation(player_id, 20, 23)
+    def get_herds(player_id, gentle_states=None):
+        return Location._get_locations_with_occupation(player_id, 20, 23, "gentle_done", gentle_states)
 
     @staticmethod
-    def get_ruines(player_id):
-        return Location._get_locations_with_occupation(player_id, 30, 37)
+    def get_ruines(player_id, excavate_states=None):
+        return Location._get_locations_with_occupation(player_id, 30, 37, "excavate_done", excavate_states)
 
     @staticmethod
     def get_settlements(player_id):

@@ -697,9 +697,15 @@ class MerchantApp(Flask):
 
         d = {"timestamp": datetime.now(UTC).replace(tzinfo=None)}
 
+        # Gentle states to return, comma separated: done, notdone, unknown. Absent returns every state.
+        gentle_states = None
+        request_gentle_states = request.form.get("gentle_states")
+        if request_gentle_states is not None:
+            gentle_states = {s for s in request_gentle_states.split(",") if s}
+
         log.info(f"Loading the herds with account {playerid}")
 
-        herd_dict = Location.get_herds(playerid)
+        herd_dict = Location.get_herds(playerid, gentle_states=gentle_states)
 
         log.info("Found %s herds" % len(herd_dict))
 
@@ -720,9 +726,15 @@ class MerchantApp(Flask):
 
         d = {"timestamp": datetime.now(UTC).replace(tzinfo=None)}
 
+        # Excavation states to return, comma separated: done, notdone, unknown. Absent returns every state.
+        excavate_states = None
+        request_excavate_states = request.form.get("excavate_states")
+        if request_excavate_states is not None:
+            excavate_states = {s for s in request_excavate_states.split(",") if s}
+
         log.info(f"Loading the ruines with account {playerid}")
 
-        ruine_dict = Location.get_ruines(playerid)
+        ruine_dict = Location.get_ruines(playerid, excavate_states=excavate_states)
 
         log.info("Found %s ruines" % len(ruine_dict))
 

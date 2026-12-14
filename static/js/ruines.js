@@ -1,4 +1,61 @@
 var rawDataIsLoading = false
+var refreshPending = false
+
+// Excavation states shown: done, notdone, unknown. Kept in the browser between visits.
+var allExcavateStates = ['done', 'notdone', 'unknown']
+var excavateStatesStoreKey = 'ruines_excavate_states'
+var excavateStates = loadExcavateStates()
+
+function loadExcavateStates() {
+  try {
+    var stored = JSON.parse(localStorage.getItem(excavateStatesStoreKey))
+    if (Array.isArray(stored)) {
+      return stored.filter(function (state) {
+        return allExcavateStates.indexOf(state) !== -1
+      })
+    }
+  } catch (e) {
+    // Unreadable value: fall back to every state.
+  }
+  return allExcavateStates.slice()
+}
+
+function saveExcavateStates() {
+  localStorage.setItem(excavateStatesStoreKey, JSON.stringify(excavateStates))
+}
+
+function updateFilterButtons() {
+  $('.ruine-filter').each(function () {
+    $(this).toggleClass('inactive', excavateStates.indexOf($(this).data('state')) === -1)
+  })
+}
+
+function toggleExcavateState(state) {
+  var index = excavateStates.indexOf(state)
+  if (index === -1) {
+    excavateStates.push(state)
+  } else {
+    excavateStates.splice(index, 1)
+  }
+  saveExcavateStates()
+  updateFilterButtons()
+  applyFilter()
+  if (index === -1) {
+    // Selected again: the ruines of that state are not loaded, fetch them now.
+    refreshRuines()
+  }
+}
+
+function refreshRuines() {
+  if (rawDataIsLoading) {
+    // The running request uses the previous filters: fetch again once it is over.
+    refreshPending = true
+    return
+  }
+  loadRawData().done(function (result) {
+    showRuines(result)
+  })
+}
 
 // Raw data updating
 var minUpdateDelay = 30000 // Minimum delay between updates (in ms).
@@ -101,7 +158,8 @@ function loadRawData() {
         url: 'raw_ruines',
         type: 'post',
         data: {
-            'playerid': playeridparam
+            'playerid': playeridparam,
+            'excavate_states': excavateStates.join(',')
         },
         dataType: 'json',
         beforeSend: function () {
@@ -113,6 +171,10 @@ function loadRawData() {
         },
         complete: function () {
             rawDataIsLoading = false
+            if (refreshPending) {
+                refreshPending = false
+                refreshRuines()
+            }
         }
     })
 }
@@ -138,6 +200,11 @@ function updateRuines() {
  * Document ready
  */
 $(document).ready(function () {
+  updateFilterButtons()
+  $('.ruine-filter').on('click', function () {
+    toggleExcavateState($(this).data('state'))
+  })
+
   loadRawData().done(function (result) {
     showRuines(result)
     window.setTimeout(updateRuines, minUpdateDelay)
@@ -155,12 +222,13 @@ function applyFilter(){
   notdonecount = 0;
   unknowncount = 0;
 
-  $("#myTable tbody tr").show();
   $("#myTable tbody tr").each(function () {
     var row = $(this).eq(0);
-    if (row.is(":visible")) {
-        resultcount += 1;
+    row.toggle(excavateStates.indexOf(row.attr('actiontype')) !== -1);
+    if (!row.is(":visible")) {
+        return;
     }
+    resultcount += 1;
     if (row.attr('actiontype') == 'unknown') {
         unknowncount += 1;
     }
