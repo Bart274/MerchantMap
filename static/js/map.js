@@ -4,6 +4,7 @@
 
 var $selectExcludeLocations
 var $selectExcludeUnclaimed
+var $selectUnclaimedCommodities
 var $selectStyle
 var $selectIconSize
 var $selectLocationIconMarker
@@ -22,6 +23,10 @@ var searchMarkerStyles
 var timestamp
 var excludedLocations = []
 var excludedUnclaimed = []
+var unclaimedCommodities = []
+var commodityLandTypes = {}
+// Land types of the unclaimed locations to show, null when no commodity is selected (all are shown).
+var unclaimedCommodityLandTypes = null
 
 var buffer = []
 
@@ -300,12 +305,34 @@ function excludeLocation(id) { // eslint-disable-line no-unused-vars
 }
 
 // A claimed location is hidden when its occupier is hidden. An unclaimed one (occupier 0) is hidden when the
-// Unclaimed occupier is hidden, or else when its land type is hidden.
+// Unclaimed occupier is hidden, or else when its land type is hidden or yields none of the selected commodities.
 function isLocationHidden(occupationId, landTypeId) {
     if (excludedLocations.indexOf(occupationId) !== -1) {
         return true
     }
-    return occupationId === 0 && excludedUnclaimed.indexOf(landTypeId) !== -1
+    if (occupationId !== 0) {
+        return false
+    }
+    if (excludedUnclaimed.indexOf(landTypeId) !== -1) {
+        return true
+    }
+    return unclaimedCommodityLandTypes !== null && unclaimedCommodityLandTypes.indexOf(landTypeId) === -1
+}
+
+function updateUnclaimedCommodityLandTypes() {
+    if (unclaimedCommodities.length === 0) {
+        unclaimedCommodityLandTypes = null
+        return
+    }
+    var landTypes = []
+    $.each(unclaimedCommodities, function (index, commodityId) {
+        $.each(commodityLandTypes[commodityId] || [], function (index, landTypeId) {
+            if (landTypes.indexOf(landTypeId) === -1) {
+                landTypes.push(landTypeId)
+            }
+        })
+    })
+    unclaimedCommodityLandTypes = landTypes
 }
 
 function excludeUnclaimed(id) { // eslint-disable-line no-unused-vars
@@ -1061,6 +1088,7 @@ function loadRawData() {
             'oNeLng': oNeLng,
             'eids_locations': String(excludedLocations),
             'eids_unclaimed': String(excludedUnclaimed),
+            'unclaimed_commodities': String(unclaimedCommodities),
             'playerid': playeridparam
         },
         dataType: 'json',
@@ -1573,6 +1601,7 @@ $(function () {
 
     $selectExcludeLocations = $('#exclude-location')
     $selectExcludeUnclaimed = $('#exclude-unclaimed')
+    $selectUnclaimedCommodities = $('#unclaimed-commodities')
 
     // Load Occupier type names and populate lists
     $.getJSON('static/dist/data/occupier_type.min.json').done(function (data) {
@@ -1655,6 +1684,49 @@ $(function () {
 
         // recall saved lists
         $selectExcludeUnclaimed.val(Store.get('remember_select_exclude_unclaimed')).trigger('change')
+
+        if (isTouchDevice() && isMobileDevice()) {
+            $('.select2-search input').prop('readonly', true)
+        }
+    })
+
+    // Load the commodities that can be gathered on land, grouped by commodity type
+    $.getJSON('commodities').done(function (data) {
+        var groups = {}
+        var commodityList = []
+
+        $.each(data, function (index, commodity) {
+            commodityLandTypes[commodity.id] = commodity.land_type_ids
+            var typeName = commodity.type_name || i8ln('Other')
+            if (!(typeName in groups)) {
+                groups[typeName] = {
+                    text: i8ln(typeName),
+                    children: []
+                }
+                commodityList.push(groups[typeName])
+            }
+            groups[typeName].children.push({
+                id: commodity.id,
+                text: i8ln(commodity.name)
+            })
+        })
+
+        $selectUnclaimedCommodities.select2({
+            placeholder: i8ln('Select Commodity'),
+            data: commodityList
+        })
+
+        $selectUnclaimedCommodities.on('change', function (e) {
+            unclaimedCommodities = $selectUnclaimedCommodities.val().map(Number)
+            updateUnclaimedCommodityLandTypes()
+            // The filter can show more land: load the whole view, the incremental fetch only returns changed locations.
+            lastlocations = false
+            clearStaleMarkers()
+            Store.set('remember_select_unclaimed_commodities', unclaimedCommodities)
+        })
+
+        // recall saved list
+        $selectUnclaimedCommodities.val(Store.get('remember_select_unclaimed_commodities')).trigger('change')
 
         if (isTouchDevice() && isMobileDevice()) {
             $('.select2-search input').prop('readonly', true)

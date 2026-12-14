@@ -123,6 +123,24 @@ def get_args():
         action="store_true",
         default=False,
     )
+    group = parser.add_argument_group("Static Data")
+    group.add_argument(
+        "--static-data-url",
+        help="Game API endpoint of the static data (commodities, land types, ...).",
+        default="https://api.merchantthegame.com/v1/static-data",
+    )
+    group.add_argument(
+        "--static-data-interval",
+        help="Fetch the static data from the game API every X minutes, 0 to disable.",
+        type=int,
+        default=60,
+    )
+    group.add_argument(
+        "--static-data-app-version",
+        help="App version sent to the game API, which refuses unsupported versions.",
+        default="3.11.2",
+    )
+    group.add_argument("--static-data-app-platform", help="App platform sent to the game API.", default="android")
     parser.add_argument("-px", "--proxy", help="Proxy url (e.g. socks5://127.0.0.1:9050)", action="append")
     parser.add_argument(
         "-pxsc",

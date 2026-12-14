@@ -51,7 +51,7 @@ def gc_paused(func):
     return wrapper
 
 
-db_schema_version = 4
+db_schema_version = 5
 
 LOCATION_OFFSET = 4
 
@@ -607,27 +607,42 @@ class Location(LatLongModel):
         playerid,
         exclude=None,
         exclude_unclaimed=None,
+        include_unclaimed=None,
         timestamp=0,
         o_sw_lat=None,
         o_sw_lng=None,
         o_ne_lat=None,
         o_ne_lng=None,
     ):
+        """Return the locations in the bounds, keyed by uuid.
+
+        include_unclaimed, when not None, is the set of the land types of the unclaimed locations to show: the
+        others are hidden, all of them when it is empty.
+        """
         query = Location.select()
 
         # A claimed location is hidden when its occupier is in exclude. An unclaimed one (occupier 0) is hidden when
-        # occupier 0 is in exclude, or else when its land type is in exclude_unclaimed.
+        # occupier 0 is in exclude, or else when its land type is in exclude_unclaimed or not in include_unclaimed.
         exclude = set(exclude or [])
         exclude_unclaimed = set(exclude_unclaimed or [])
-        if 0 in exclude or not exclude_unclaimed:
+        if include_unclaimed is not None:
+            include_unclaimed = set(include_unclaimed) - exclude_unclaimed
+        if 0 in exclude or not (exclude_unclaimed or include_unclaimed is not None):
             if exclude:
                 query = query.where(Location.occupation_id.not_in(list(exclude)))
         else:
             claimed = Location.occupation_id != 0
             if exclude:
                 claimed = claimed & Location.occupation_id.not_in(list(exclude))
-            unclaimed = (Location.occupation_id == 0) & Location.land_type_id.not_in(list(exclude_unclaimed))
-            query = query.where(claimed | unclaimed)
+            if include_unclaimed is not None:
+                if include_unclaimed:
+                    unclaimed = (Location.occupation_id == 0) & Location.land_type_id.in_(list(include_unclaimed))
+                    query = query.where(claimed | unclaimed)
+                else:
+                    query = query.where(claimed)
+            else:
+                unclaimed = (Location.occupation_id == 0) & Location.land_type_id.not_in(list(exclude_unclaimed))
+                query = query.where(claimed | unclaimed)
 
         if not (sw_lat and sw_lng and ne_lat and ne_lng):
             query = query.dicts()
@@ -1037,6 +1052,89 @@ class ScannedLocation(LatLongModel):
         return in_hex
 
 
+class CommodityType(BaseModel):
+    uuid = IntegerField(primary_key=True, index=True)
+    name = CharField(max_length=250, null=True)
+    parent_id = IntegerField(default=0)
+    level = IntegerField(default=0)
+    image = CharField(max_length=250, null=True)
+    buying_price = IntegerField(default=0)
+    premium_price = IntegerField(default=0)
+
+    @staticmethod
+    def get_all_commodity_types_as_dict():
+        with CommodityType.database():
+            query = CommodityType.select().dicts()
+            return {b["uuid"]: b for b in query}
+
+
+class Commodity(BaseModel):
+    uuid = IntegerField(primary_key=True, index=True)
+    name = CharField(max_length=250, null=True)
+    image = CharField(max_length=250, null=True)
+    commodity_type_id = IntegerField(default=0)
+    tribal = BooleanField(default=False)
+    selling_price = IntegerField(default=0)
+    buying_price = IntegerField(default=0)
+    description = CharField(max_length=250, null=True)
+
+    @staticmethod
+    def get_all_commodities_as_dict():
+        with Commodity.database():
+            query = Commodity.select().dicts()
+            return {b["uuid"]: b for b in query}
+
+
+class LandTypeCommodity(BaseModel):
+    """A commodity that can be gathered on a land type, from the land_type_commodities of the static data."""
+
+    uuid = CharField(primary_key=True, max_length=50)
+    land_type_id = IntegerField(index=True)
+    commodity_id = IntegerField(index=True)
+    yield_percentage = DoubleField(default=0)
+
+    @staticmethod
+    def make_uuid(land_type_id, commodity_id):
+        return f"{land_type_id}_{commodity_id}"
+
+    @staticmethod
+    def get_land_type_ids(commodity_ids):
+        """Return the ids of the land types on which any of commodity_ids can be gathered."""
+        if not commodity_ids:
+            return set()
+        with LandTypeCommodity.database():
+            query = LandTypeCommodity.select(LandTypeCommodity.land_type_id).where(
+                LandTypeCommodity.commodity_id.in_(list(commodity_ids))
+            )
+            return {row.land_type_id for row in query}
+
+    @staticmethod
+    def get_gatherable_commodities():
+        """Return the commodities that can be gathered on a land type, with their type name and land type ids."""
+        with LandTypeCommodity.database():
+            land_type_ids = {}
+            for row in LandTypeCommodity.select().dicts():
+                land_type_ids.setdefault(row["commodity_id"], []).append(row["land_type_id"])
+
+        commodity_types = CommodityType.get_all_commodity_types_as_dict()
+        commodities = []
+        for uuid, commodity in Commodity.get_all_commodities_as_dict().items():
+            if uuid not in land_type_ids:
+                continue
+            commodity_type = commodity_types.get(commodity["commodity_type_id"], {})
+            commodities.append(
+                {
+                    "id": uuid,
+                    "name": commodity["name"],
+                    "image": commodity["image"],
+                    "type_id": commodity["commodity_type_id"],
+                    "type_name": commodity_type.get("name", ""),
+                    "land_type_ids": sorted(land_type_ids[uuid]),
+                }
+            )
+        return sorted(commodities, key=lambda c: (c["type_name"] or "", c["name"] or ""))
+
+
 class Versions(BaseModel):
     key = Utf8mb4CharField()
     val = SmallIntegerField()
@@ -1148,6 +1246,9 @@ def create_tables(db):
         LocationAction,
         Settlement,
         ScannedLocation,
+        CommodityType,
+        Commodity,
+        LandTypeCommodity,
     ]
     with db:
         for table in tables:
@@ -1165,6 +1266,9 @@ def drop_tables(db):
         LocationAction,
         Settlement,
         ScannedLocation,
+        CommodityType,
+        Commodity,
+        LandTypeCommodity,
         Versions,
     ]
     with db:
@@ -1263,6 +1367,9 @@ def database_migrate(db, old_ver):
         migrate(
             migrator.add_column("scannedlocation", "scout_size", SmallIntegerField(default=3)),
         )
+
+    if old_ver < 5:
+        create_tables(db)
 
     log.info("Schema upgrade complete.")
     return True

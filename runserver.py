@@ -256,6 +256,11 @@ def main():
         t.daemon = True
         t.start()
 
+    if app is not None and args.static_data_interval > 0:
+        t = Thread(target=app.fetch_static_data_loop, name="static-data", args=(args.static_data_interval,))
+        t.daemon = True
+        t.start()
+
     if not args.map_only:
         # Database cleaner; really only need one ever.
         if args.db_cleanup:

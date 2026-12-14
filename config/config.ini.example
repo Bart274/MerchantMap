@@ -52,6 +52,15 @@
 #map-provider:                  # Which map renderer to serve: 'google' or 'leaflet' (free, no API key). (default='google')
 #map-security:                  # Security token for the map to accept incoming data, default empty to allow all senders
 
+# Static data settings
+######################
+
+#static-data-url:               # Game API endpoint of the static data (default='https://api.merchantthegame.com/v1/static-data')
+#static-data-interval:          # Fetch the static data every X minutes, 0 to disable. (default=60)
+#static-data-app-version:       # App version sent to the game API, which refuses unsupported versions.
+#static-data-app-platform:      # App platform sent to the game API. (default='android')
+
+
 # Proxy settings
 ################
 

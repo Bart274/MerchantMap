@@ -1,6 +1,9 @@
 import calendar
 import logging
 import json
+import time
+
+import requests
 
 from datetime import UTC, datetime
 from bisect import bisect_left
@@ -23,6 +26,10 @@ from .models import (
     Location,
     LocationAction,
     Settlement,
+    CommodityType,
+    Commodity,
+    LandTypeCommodity,
+    Versions,
 )
 from .utils import get_args, now, dottedQuadToNum
 from .blacklist import fingerprints
@@ -104,6 +111,7 @@ class MerchantApp(Flask):
         self.route("/raw_data", methods=["GET"])(self.raw_data)
         self.route("/account_data", methods=["GET"])(self.get_accountdata)
         self.route("/location_data", methods=["GET"])(self.get_locationdata)
+        self.route("/commodities", methods=["GET"])(self.get_commodities)
 
         self.route("/settlements", methods=["GET"])(self.settlementview)
         self.route("/raw_settlements", methods=["POST"])(self.raw_settlements)
@@ -331,6 +339,112 @@ class MerchantApp(Flask):
             self.db_update_queue.put((Settlement, settlements))
 
         return "ok"
+
+    def fetch_static_data(self):
+        """Fetch the static data from the game API, as the app does, and store it. Return whether it worked."""
+        args = get_args()
+        headers = {
+            "Accept": "application/json",
+            # The API answers 426 update_required unless the request identifies a supported app version.
+            "X-App-Version": args.static_data_app_version,
+            "X-App-Platform": args.static_data_app_platform,
+        }
+        try:
+            response = requests.get(args.static_data_url, headers=headers, timeout=30)
+            response.raise_for_status()
+            data = response.json().get("data", {})
+        except (requests.RequestException, ValueError) as e:
+            log.warning("Fetching the static data from %s failed: %s", args.static_data_url, e)
+            return False
+
+        if not data:
+            log.warning("The static data from %s is empty.", args.static_data_url)
+            return False
+
+        self.parse_static_data(data)
+        log.info("Static data version %s fetched.", data.get("version", ""))
+        return True
+
+    def fetch_static_data_loop(self, interval_minutes):
+        while True:
+            try:
+                self.fetch_static_data()
+            except Exception as e:
+                log.exception("Processing the static data failed: %s.", e)
+            time.sleep(interval_minutes * 60)
+
+    def parse_static_data(self, data):
+        """Store the commodity types, commodities and land type commodities of the static data."""
+        commodity_types = {}
+        commodities = {}
+        land_type_commodities = {}
+
+        for static_commodity_type in data.get("commodity_types", []):
+            commodity_type_id = static_commodity_type.get("id", 0)
+            if not commodity_type_id:
+                continue
+            commodity_types[commodity_type_id] = {
+                "uuid": commodity_type_id,
+                "name": static_commodity_type.get("name", ""),
+                "parent_id": static_commodity_type.get("parent_id", 0),
+                "level": static_commodity_type.get("level", 0),
+                "image": static_commodity_type.get("image", ""),
+                "buying_price": static_commodity_type.get("buying_price", 0),
+                "premium_price": static_commodity_type.get("premium_price", 0),
+            }
+
+        for static_commodity in data.get("commodities", []):
+            commodity_id = static_commodity.get("id", 0)
+            if not commodity_id:
+                continue
+            commodities[commodity_id] = {
+                "uuid": commodity_id,
+                "name": static_commodity.get("name", ""),
+                "image": static_commodity.get("image", ""),
+                "commodity_type_id": static_commodity.get("type_id", 0),
+                "tribal": static_commodity.get("tribal", False),
+                "selling_price": static_commodity.get("selling_price", 0),
+                "buying_price": static_commodity.get("buying_price", 0),
+                "description": (static_commodity.get("description") or "")[:250],
+            }
+
+        land_type_ids = set()
+        for static_land_type_commodity in data.get("land_type_commodities", []):
+            land_type_id = static_land_type_commodity.get("land_type_id", 0)
+            commodity_id = static_land_type_commodity.get("commodity_id", 0)
+            if not land_type_id or not commodity_id:
+                continue
+            land_type_ids.add(land_type_id)
+            uuid = LandTypeCommodity.make_uuid(land_type_id, commodity_id)
+            land_type_commodities[uuid] = {
+                "uuid": uuid,
+                "land_type_id": land_type_id,
+                "commodity_id": commodity_id,
+                "yield_percentage": static_land_type_commodity.get("yield_percentage", 0),
+            }
+
+        if commodity_types:
+            self.db_update_queue.put((CommodityType, commodity_types))
+        if commodities:
+            self.db_update_queue.put((Commodity, commodities))
+        if land_type_commodities:
+            # A land type commodity left out of a new version is removed: drop those of the land types in the data.
+            stale = LandTypeCommodity.delete().where(
+                LandTypeCommodity.land_type_id.in_(list(land_type_ids))
+                & LandTypeCommodity.uuid.not_in(list(land_type_commodities))
+            )
+            with LandTypeCommodity.database():
+                stale.execute()
+            self.db_update_queue.put((LandTypeCommodity, land_type_commodities))
+
+        try:
+            static_version = int(data.get("version", 0))
+        except (TypeError, ValueError):
+            static_version = 0
+        if static_version:
+            with Versions.database():
+                if not Versions.update(val=static_version).where(Versions.key == "static_version").execute():
+                    Versions.insert({Versions.key: "static_version", Versions.val: static_version}).execute()
 
     def validate_request(self):
         args = get_args()
@@ -629,9 +743,23 @@ class MerchantApp(Flask):
             if request_eids_unclaimed:
                 eids_unclaimed = {int(i) for i in request_eids_unclaimed.split(",")}
 
+            # Only show the unclaimed locations whose land type yields one of the selected commodities.
+            include_unclaimed = None
+            request_unclaimed_commodities = request.args.get("unclaimed_commodities")
+            if request_unclaimed_commodities:
+                commodity_ids = {int(i) for i in request_unclaimed_commodities.split(",")}
+                include_unclaimed = LandTypeCommodity.get_land_type_ids(commodity_ids)
+
             if lastlocations != "true":
                 d["locations"] = Location.get_locations(
-                    sw_lat, sw_lng, ne_lat, ne_lng, playerid, exclude=eids_locations, exclude_unclaimed=eids_unclaimed
+                    sw_lat,
+                    sw_lng,
+                    ne_lat,
+                    ne_lng,
+                    playerid,
+                    exclude=eids_locations,
+                    exclude_unclaimed=eids_unclaimed,
+                    include_unclaimed=include_unclaimed,
                 )
             else:
                 d["locations"] = Location.get_locations(
@@ -642,6 +770,7 @@ class MerchantApp(Flask):
                     playerid,
                     exclude=eids_locations,
                     exclude_unclaimed=eids_unclaimed,
+                    include_unclaimed=include_unclaimed,
                     timestamp=timestamp,
                 )
                 if new_area:
@@ -654,6 +783,7 @@ class MerchantApp(Flask):
                             playerid,
                             exclude=eids_locations,
                             exclude_unclaimed=eids_unclaimed,
+                            include_unclaimed=include_unclaimed,
                             o_sw_lat=o_sw_lat,
                             o_sw_lng=o_sw_lng,
                             o_ne_lat=o_ne_lat,
@@ -743,6 +873,10 @@ class MerchantApp(Flask):
             d["ruines"].append(ruine)
 
         return jsonify(d)
+
+    def get_commodities(self):
+        """The commodities that can be gathered on land, with the land types that yield them."""
+        return jsonify(LandTypeCommodity.get_gatherable_commodities())
 
     def get_accountdata(self):
         uuid = request.args.get("id")
