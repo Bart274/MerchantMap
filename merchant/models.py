@@ -5,7 +5,7 @@ import gc
 import time
 import peewee
 
-from functools import reduce
+from functools import reduce, wraps
 
 from peewee import (
     Check,
@@ -32,6 +32,24 @@ log = logging.getLogger(__name__)
 args = get_args()
 flaskDb = FlaskDB()
 cache = TTLCache(maxsize=100, ttl=60 * 5)
+
+
+def gc_paused(func):
+    """Run func with the garbage collector paused, and restore its previous state even when func returns early or
+    raises."""
+
+    @wraps(func)
+    def wrapper(*func_args, **func_kwargs):
+        was_enabled = gc.isenabled()
+        gc.disable()
+        try:
+            return func(*func_args, **func_kwargs)
+        finally:
+            if was_enabled:
+                gc.enable()
+
+    return wrapper
+
 
 db_schema_version = 4
 
@@ -233,6 +251,7 @@ class Account(LatLongModel):
         return result
 
     @staticmethod
+    @gc_paused
     def get_accounts(
         sw_lat,
         sw_lng,
@@ -280,8 +299,6 @@ class Account(LatLongModel):
                 & (Account.longitude <= ne_lng)
             ).dicts()
 
-        gc.disable()
-
         accounts = {}
 
         accountfound = False
@@ -314,8 +331,6 @@ class Account(LatLongModel):
                     accounts[b["uuid"]] = b
             except Account.DoesNotExist:
                 pass
-
-        gc.enable()
 
         return accounts
 
@@ -385,6 +400,7 @@ class Location(LatLongModel):
         return latitude, longitude
 
     @staticmethod
+    @gc_paused
     def _get_locations_with_occupation(
         player_id, min_occupation_id=0, max_occupation_id=9999, action_field=None, action_states=None
     ):
@@ -401,8 +417,6 @@ class Location(LatLongModel):
             .where((Location.occupation_id >= min_occupation_id) & (Location.occupation_id <= max_occupation_id))
             .dicts()
         )
-
-        gc.disable()
 
         locations = {}
 
@@ -499,8 +513,6 @@ class Location(LatLongModel):
 
             locations[b["uuid"]] = b
 
-        gc.enable()
-
         return locations
 
     @staticmethod
@@ -512,10 +524,9 @@ class Location(LatLongModel):
         return Location._get_locations_with_occupation(player_id, 30, 37, "excavate_done", excavate_states)
 
     @staticmethod
+    @gc_paused
     def get_settlements(player_id):
         query = Location.select().where(Location.player_id == player_id).dicts()
-
-        gc.disable()
 
         locations = {}
 
@@ -556,8 +567,6 @@ class Location(LatLongModel):
 
             locations[b["uuid"]] = b
 
-        gc.enable()
-
         return locations
 
     @staticmethod
@@ -589,6 +598,7 @@ class Location(LatLongModel):
         return result
 
     @staticmethod
+    @gc_paused
     def get_locations(
         sw_lat,
         sw_lng,
@@ -652,8 +662,6 @@ class Location(LatLongModel):
                 & (Location.longitude <= ne_lng)
             ).dicts()
 
-        gc.disable()
-
         locations = {}
 
         for b in query:
@@ -675,8 +683,6 @@ class Location(LatLongModel):
             b["land_type_name"] = Location._result_to_land_type_name(b)
 
             locations[b["uuid"]] = b
-
-        gc.enable()
 
         return locations
 
@@ -708,10 +714,9 @@ class Settlement(BaseModel):
     last_visited = DateTimeField(index=True, null=True)
 
     @staticmethod
+    @gc_paused
     def get_settlements(player_id):
         query = Settlement.select().where(Settlement.player_id == player_id).dicts()
-
-        gc.disable()
 
         settlements = {}
 
@@ -767,8 +772,6 @@ class Settlement(BaseModel):
                 b["almost_populated"] = False
 
             settlements[b["uuid"]] = b
-
-        gc.enable()
 
         return settlements
 
