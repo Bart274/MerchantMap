@@ -81,6 +81,7 @@ module.exports = function (grunt) {
                 files: {
                     'static/dist/data/occupier_type.min.json': 'static/data/occupier_type.json',
                     'static/dist/data/land_type.min.json': 'static/data/land_type.json',
+                    'static/dist/data/merchant_map_style.min.json': 'static/data/merchant_map_style.json',
                     'static/dist/data/mapstyle.min.json': 'static/data/mapstyle.json',
                     'static/dist/data/searchmarkerstyle.min.json': 'static/data/searchmarkerstyle.json'
                 }

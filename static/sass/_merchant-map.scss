@@ -225,6 +225,38 @@ button,
   color: $m-text !important;
 }
 
+// Leaflet controls: zoom buttons as the dark panels, attribution on parchment.
+.leaflet-bar {
+  border: 1px solid $m-border-gold;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+
+  a,
+  a:hover {
+    background: $m-bg-darker;
+    border-bottom-color: $m-border;
+    color: $m-gold;
+  }
+
+  a:hover {
+    background: $m-bg-tertiary;
+  }
+
+  a.leaflet-disabled {
+    background: $m-bg;
+    color: $m-text-disabled;
+  }
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: rgba(245, 230, 200, 0.85);
+  color: $m-parchment-text;
+  font-family: $m-font-text;
+
+  a {
+    color: $m-parchment-link;
+  }
+}
+
 .fab {
   background: $m-bg;
   border: 2px solid $m-border-gold;

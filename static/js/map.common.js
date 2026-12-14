@@ -29,8 +29,11 @@ var merchantStyle = [
   }
 ]
 
+// A style with vectorStyle is drawn by MapLibre from that style document, in the colours of the Merchant app. Its
+// layers are the raster fallback when MapLibre is not loaded or the browser has no WebGL.
 var leafletTileStyles = {
     'style_merchant': {
+        vectorStyle: 'static/dist/data/merchant_map_style.min.json',
         layers: ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'],
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
         maxZoom: 20
@@ -57,6 +60,24 @@ var leafletTileStyles = {
 
 function useLeaflet() {
     return mapProvider === 'leaflet'
+}
+
+var vectorStyleSupported = null
+
+// Vector styles need the MapLibre Leaflet layer and WebGL; without them the raster layers of the style are used.
+function canUseVectorStyle() {
+    if (vectorStyleSupported === null) {
+        vectorStyleSupported = false
+        if (typeof L !== 'undefined' && typeof L.maplibreGL === 'function') {
+            try {
+                var canvas = document.createElement('canvas')
+                vectorStyleSupported = !!(canvas.getContext('webgl2') || canvas.getContext('webgl'))
+            } catch (e) {
+                vectorStyleSupported = false
+            }
+        }
+    }
+    return vectorStyleSupported
 }
 
 //
@@ -108,7 +129,7 @@ var StoreTypes = {
 // set the default parameters for you map here
 var StoreOptions = {
     'map_style': {
-        default: 'roadmap', // roadmap, satellite, hybrid, nolabels_style, dark_style, style_light2, style_pgo, dark_style_nl, style_pgo_day, style_pgo_night, style_pgo_dynamic
+        default: 'style_merchant', // roadmap, satellite, hybrid, nolabels_style, dark_style, style_light2, style_pgo, dark_style_nl, style_pgo_day, style_pgo_night, style_pgo_dynamic
         type: StoreTypes.String
     },
     'remember_select_exclude_locations': {

@@ -365,6 +365,12 @@ function initMap() { // eslint-disable-line no-unused-vars
             this._activeTileLayers = []
 
             var style = leafletTileStyles[id] || leafletTileStyles['style_merchant']
+            if (style.vectorStyle && canUseVectorStyle()) {
+                var vectorLayer = L.maplibreGL({style: style.vectorStyle})
+                vectorLayer.addTo(self)
+                self._activeTileLayers.push(vectorLayer)
+                return
+            }
             style.layers.forEach(function (url) {
                 var layer = L.tileLayer(url, {attribution: style.attribution, maxZoom: style.maxZoom})
                 layer.addTo(self)
