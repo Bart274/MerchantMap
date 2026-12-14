@@ -115,6 +115,10 @@ var StoreOptions = {
         default: [],
         type: StoreTypes.JSON
     },
+    'remember_select_exclude_unclaimed': {
+        default: [],
+        type: StoreTypes.JSON
+    },
     'showScanned': {
         default: true,
         type: StoreTypes.Boolean

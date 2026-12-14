@@ -3,6 +3,7 @@
 //
 
 var $selectExcludeLocations
+var $selectExcludeUnclaimed
 var $selectStyle
 var $selectIconSize
 var $selectLocationIconMarker
@@ -11,6 +12,7 @@ var $switchLocationSidebar
 
 const language = document.documentElement.lang === '' ? 'en' : document.documentElement.lang
 var idToOccupierType = {}
+var idToLandType = {}
 var i8lnDictionary = {}
 var languageLookups = 0
 var languageLookupThreshold = 3
@@ -19,6 +21,7 @@ var searchMarkerStyles
 
 var timestamp
 var excludedLocations = []
+var excludedUnclaimed = []
 
 var buffer = []
 
@@ -296,6 +299,21 @@ function excludeLocation(id) { // eslint-disable-line no-unused-vars
     ).trigger('change')
 }
 
+// A claimed location is hidden when its occupier is hidden. An unclaimed one (occupier 0) is hidden when the
+// Unclaimed occupier is hidden, or else when its land type is hidden.
+function isLocationHidden(occupationId, landTypeId) {
+    if (excludedLocations.indexOf(occupationId) !== -1) {
+        return true
+    }
+    return occupationId === 0 && excludedUnclaimed.indexOf(landTypeId) !== -1
+}
+
+function excludeUnclaimed(id) { // eslint-disable-line no-unused-vars
+    $selectExcludeUnclaimed.val(
+        $selectExcludeUnclaimed.val().concat(String(id))
+    ).trigger('change')
+}
+
 function getIconSizeBasedOnZoom(iconSize){
     var defaultZoom = 17
 
@@ -472,6 +490,7 @@ function initSidebar() {
     $('#location-sidebar-switch').prop('checked', Store.get('useLocationSidebar'))
     $('#location-sidebar-wrapper').toggle(Store.get('showLocations'))
     $('#locations-filter-wrapper').toggle(Store.get('showLocations'))
+    $('#locations-unclaimed-filter-wrapper').toggle(Store.get('showLocations'))
 
     $('#geoloc-switch').prop('checked', Store.get('geoLocate'))
     $('#lock-marker-switch').prop('checked', Store.get('lockMarker'))
@@ -589,6 +608,20 @@ function locationLabel(location) {
 
     let locationIcon = `<img class='location location-icon sprite' src='${iconSrc}'>`
 
+    let excludeLinks = `
+                <div>
+                    <span class='location links exclude'><a href='javascript:excludeLocation(${location.occupation_id})'>Exclude</a></span>
+                </div>`
+    if (location.occupation_id === 0) {
+        excludeLinks = `
+                <div>
+                    <span class='location links exclude'><a href='javascript:excludeLocation(0)'>Exclude all unclaimed</a></span>
+                </div>
+                <div>
+                    <span class='location links exclude'><a href='javascript:excludeUnclaimed(${location.land_type_id})'>Exclude land type</a></span>
+                </div>`
+    }
+
     str = `
             <div>
               <div class='location name'>
@@ -608,9 +641,7 @@ function locationLabel(location) {
                 <div class='location info last-scanned'>
                   Last Scanned: ${lastScannedStr}
                 </div>
-                <div>
-                    <span class='location links exclude'><a href='javascript:excludeLocation(${location.occupation_id})'>Exclude</a></span>
-                </div>
+                ${excludeLinks}
               </div>
             </div>`
 
@@ -939,10 +970,7 @@ function clearStaleMarkers() {
     })
 
     $.each(mapData.locations, function (key, location) {
-        const occupation_id = location['occupation_id']
-        const isLocationExcluded = excludedLocations.indexOf(occupation_id) !== -1
-
-        if (isLocationExcluded) {
+        if (isLocationHidden(location['occupation_id'], location['land_type_id'])) {
             const oldMarker = location.marker
 
             if (oldMarker.rangeCircle) {
@@ -1026,6 +1054,7 @@ function loadRawData() {
             'oNeLat': oNeLat,
             'oNeLng': oNeLng,
             'eids_locations': String(excludedLocations),
+            'eids_unclaimed': String(excludedUnclaimed),
             'playerid': playeridparam
         },
         dataType: 'json',
@@ -1093,12 +1122,7 @@ function processLocation(i, item) {
         }
     }
 
-    var needToShow = true
-
-    const isLocationExcluded = excludedLocations.indexOf(item['occupation_id']) !== -1
-    if (isLocationExcluded) {
-        needToShow = false
-    }
+    var needToShow = !isLocationHidden(item['occupation_id'], item['land_type_id'])
 
     if (!needToShow) {
         removeLocationFromMap(item['uuid'])
@@ -1527,11 +1551,22 @@ $(function () {
         return $state
     }
 
+    function formatLandTypeState(state) {
+        if (!state.id) {
+            return state.text
+        }
+        var $state = $(
+            '<span><img class="landtype sprite" src="static/images/markers/tiles/' + state.id.toString() + '.webp"> ' + state.text + '</span>'
+        )
+        return $state
+    }
+
     if (Store.get('startAtUserLocation') && getParameterByName('lat') == null && getParameterByName('lon') == null) {
         centerMapOnLocation()
     }
 
     $selectExcludeLocations = $('#exclude-location')
+    $selectExcludeUnclaimed = $('#exclude-unclaimed')
 
     // Load Occupier type names and populate lists
     $.getJSON('static/dist/data/occupier_type.min.json').done(function (data) {
@@ -1561,12 +1596,59 @@ $(function () {
             buffer = buffer.filter(function (e) {
                 return this.indexOf(e) < 0
             }, excludedLocations)
+            if (buffer.length > 0) {
+                // Shown again: load the whole view, the incremental fetch only returns changed locations.
+                lastlocations = false
+            }
             clearStaleMarkers()
             Store.set('remember_select_exclude_locations', excludedLocations)
         })
 
         // recall saved lists
         $selectExcludeLocations.val(Store.get('remember_select_exclude_locations')).trigger('change')
+
+        if (isTouchDevice() && isMobileDevice()) {
+            $('.select2-search input').prop('readonly', true)
+        }
+    })
+
+    // Load Land type names and populate lists
+    $.getJSON('static/dist/data/land_type.min.json').done(function (data) {
+        var land_typeList = []
+
+        $.each(data, function (key, value) {
+            land_typeList.push({
+                id: key,
+                text: i8ln(value)
+            })
+            value = i8ln(value)
+            idToLandType[key] = value
+        })
+
+        // setup the filter lists
+        $selectExcludeUnclaimed.select2({
+            placeholder: i8ln('Select Land Type'),
+            data: land_typeList,
+            templateResult: formatLandTypeState
+        })
+
+        // setup list change behavior now that we have the list to work from
+        $selectExcludeUnclaimed.on('change', function (e) {
+            buffer = excludedUnclaimed
+            excludedUnclaimed = $selectExcludeUnclaimed.val().map(Number)
+            buffer = buffer.filter(function (e) {
+                return this.indexOf(e) < 0
+            }, excludedUnclaimed)
+            if (buffer.length > 0) {
+                // Shown again: load the whole view, the incremental fetch only returns changed locations.
+                lastlocations = false
+            }
+            clearStaleMarkers()
+            Store.set('remember_select_exclude_unclaimed', excludedUnclaimed)
+        })
+
+        // recall saved lists
+        $selectExcludeUnclaimed.val(Store.get('remember_select_exclude_unclaimed')).trigger('change')
 
         if (isTouchDevice() && isMobileDevice()) {
             $('.select2-search input').prop('readonly', true)
@@ -1643,10 +1725,13 @@ $(function () {
         }
         lastlocations = false
         var wrapperLocations = $('#locations-filter-wrapper')
+        var wrapperLocationsUnclaimed = $('#locations-unclaimed-filter-wrapper')
         if (this.checked) {
             wrapperLocations.show(options)
+            wrapperLocationsUnclaimed.show(options)
         } else {
             wrapperLocations.hide(options)
+            wrapperLocationsUnclaimed.hide(options)
         }
         buildSwitchChangeListener(mapData, ['locations'], 'showLocations').bind(this)()
     })

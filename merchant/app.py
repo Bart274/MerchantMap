@@ -623,13 +623,26 @@ class MerchantApp(Flask):
             if request_eids:
                 eids_locations = {int(i) for i in request_eids.split(",")}
 
+            # Exclude ids of Land Type IDS that are hidden.
+            eids_unclaimed = []
+            request_eids_unclaimed = request.args.get("eids_unclaimed")
+            if request_eids_unclaimed:
+                eids_unclaimed = {int(i) for i in request_eids_unclaimed.split(",")}
+
             if lastlocations != "true":
                 d["locations"] = Location.get_locations(
-                    sw_lat, sw_lng, ne_lat, ne_lng, playerid, exclude=eids_locations
+                    sw_lat, sw_lng, ne_lat, ne_lng, playerid, exclude=eids_locations, exclude_unclaimed=eids_unclaimed
                 )
             else:
                 d["locations"] = Location.get_locations(
-                    sw_lat, sw_lng, ne_lat, ne_lng, playerid, exclude=eids_locations, timestamp=timestamp
+                    sw_lat,
+                    sw_lng,
+                    ne_lat,
+                    ne_lng,
+                    playerid,
+                    exclude=eids_locations,
+                    exclude_unclaimed=eids_unclaimed,
+                    timestamp=timestamp,
                 )
                 if new_area:
                     d["locations"].update(
@@ -640,6 +653,7 @@ class MerchantApp(Flask):
                             ne_lng,
                             playerid,
                             exclude=eids_locations,
+                            exclude_unclaimed=eids_unclaimed,
                             o_sw_lat=o_sw_lat,
                             o_sw_lng=o_sw_lng,
                             o_ne_lat=o_ne_lat,

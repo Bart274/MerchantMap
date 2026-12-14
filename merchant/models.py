@@ -575,6 +575,7 @@ class Location(LatLongModel):
         ne_lng,
         playerid,
         exclude=None,
+        exclude_unclaimed=None,
         timestamp=0,
         o_sw_lat=None,
         o_sw_lng=None,
@@ -583,8 +584,19 @@ class Location(LatLongModel):
     ):
         query = Location.select()
 
-        if exclude:
-            query = query.where(Location.occupation_id.not_in(list(exclude)))
+        # A claimed location is hidden when its occupier is in exclude. An unclaimed one (occupier 0) is hidden when
+        # occupier 0 is in exclude, or else when its land type is in exclude_unclaimed.
+        exclude = set(exclude or [])
+        exclude_unclaimed = set(exclude_unclaimed or [])
+        if 0 in exclude or not exclude_unclaimed:
+            if exclude:
+                query = query.where(Location.occupation_id.not_in(list(exclude)))
+        else:
+            claimed = Location.occupation_id != 0
+            if exclude:
+                claimed = claimed & Location.occupation_id.not_in(list(exclude))
+            unclaimed = (Location.occupation_id == 0) & Location.land_type_id.not_in(list(exclude_unclaimed))
+            query = query.where(claimed | unclaimed)
 
         if not (sw_lat and sw_lng and ne_lat and ne_lng):
             query = query.dicts()
