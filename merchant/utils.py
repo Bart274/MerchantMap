@@ -138,9 +138,14 @@ def get_args():
     group.add_argument(
         "--static-data-app-version",
         help="App version sent to the game API, which refuses unsupported versions.",
-        default="3.11.2",
+        default="3.11.3",
     )
     group.add_argument("--static-data-app-platform", help="App platform sent to the game API.", default="android")
+    group.add_argument(
+        "--static-data-app-language",
+        help="Language sent to the game API as Accept-Language, as the app does since 3.11.3.",
+        default="en",
+    )
     parser.add_argument("-px", "--proxy", help="Proxy url (e.g. socks5://127.0.0.1:9050)", action="append")
     parser.add_argument(
         "-pxsc",

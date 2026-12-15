@@ -348,6 +348,7 @@ class MerchantApp(Flask):
             # The API answers 426 update_required unless the request identifies a supported app version.
             "X-App-Version": args.static_data_app_version,
             "X-App-Platform": args.static_data_app_platform,
+            "Accept-Language": args.static_data_app_language,
         }
         try:
             response = requests.get(args.static_data_url, headers=headers, timeout=30)

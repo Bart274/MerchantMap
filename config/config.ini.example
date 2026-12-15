@@ -59,6 +59,7 @@
 #static-data-interval:          # Fetch the static data every X minutes, 0 to disable. (default=60)
 #static-data-app-version:       # App version sent to the game API, which refuses unsupported versions.
 #static-data-app-platform:      # App platform sent to the game API. (default='android')
+#static-data-app-language:      # Language sent to the game API as Accept-Language. (default='en')
 
 
 # Proxy settings
