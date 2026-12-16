@@ -115,6 +115,9 @@ module.exports = function (grunt) {
         },
         cssmin: {
             options: {
+                // Sass already resolves the local @imports; the remote ones (font-awesome, select2, Google Fonts) stay as
+                // they are, so the browser loads them.
+                inline: false,
                 banner: '/*\n <%= pkg.name %> <%= grunt.template.today("yyyy-mm-dd") %> \n*/\n'
             },
             build: {
