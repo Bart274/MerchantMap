@@ -550,12 +550,11 @@ class MerchantApp(Flask):
         map_lat = self.current_location[0]
         map_lng = self.current_location[1]
 
-        playerid = request.args.get("playerid", "")
-        if playerid:
-            account = Account.get_by_id(playerid)
-            if account:
-                map_lat = account.get("latitude", self.current_location[0])
-                map_lng = account.get("longitude", self.current_location[1])
+        # An unknown player keeps the default location of the map.
+        account = Account.find(_int_or_none(request.args.get("playerid")))
+        if account:
+            map_lat = account["latitude"]
+            map_lng = account["longitude"]
 
         return render_template(
             "map.html",
@@ -566,6 +565,7 @@ class MerchantApp(Flask):
             lang="en",
             show=visibility_flags,
             mapname=args.mapname,
+            account_name=account["username"] if account else None,
             full_path=str(full_path),
         )
 
@@ -578,12 +578,11 @@ class MerchantApp(Flask):
         map_lat = self.current_location[0]
         map_lng = self.current_location[1]
 
-        playerid = request.args.get("playerid", "")
-        if playerid:
-            account = Account.get_by_id(playerid)
-            if account:
-                map_lat = account.get("latitude", self.current_location[0])
-                map_lng = account.get("longitude", self.current_location[1])
+        # An unknown player keeps the default location of the map.
+        account = Account.find(_int_or_none(request.args.get("playerid")))
+        if account:
+            map_lat = account["latitude"]
+            map_lng = account["longitude"]
 
         return render_template(
             "settlements.html",
@@ -592,6 +591,7 @@ class MerchantApp(Flask):
             gmaps_key=args.gmaps_key,
             lang="en",
             mapname=args.mapname,
+            account_name=account["username"] if account else None,
         )
 
     def herdview(self):
@@ -603,12 +603,11 @@ class MerchantApp(Flask):
         map_lat = self.current_location[0]
         map_lng = self.current_location[1]
 
-        playerid = request.args.get("playerid", "")
-        if playerid:
-            account = Account.get_by_id(playerid)
-            if account:
-                map_lat = account.get("latitude", self.current_location[0])
-                map_lng = account.get("longitude", self.current_location[1])
+        # An unknown player keeps the default location of the map.
+        account = Account.find(_int_or_none(request.args.get("playerid")))
+        if account:
+            map_lat = account["latitude"]
+            map_lng = account["longitude"]
 
         return render_template(
             "herds.html",
@@ -617,6 +616,7 @@ class MerchantApp(Flask):
             gmaps_key=args.gmaps_key,
             lang="en",
             mapname=args.mapname,
+            account_name=account["username"] if account else None,
         )
 
     def ruineview(self):
@@ -628,12 +628,11 @@ class MerchantApp(Flask):
         map_lat = self.current_location[0]
         map_lng = self.current_location[1]
 
-        playerid = request.args.get("playerid", "")
-        if playerid:
-            account = Account.get_by_id(playerid)
-            if account:
-                map_lat = account.get("latitude", self.current_location[0])
-                map_lng = account.get("longitude", self.current_location[1])
+        # An unknown player keeps the default location of the map.
+        account = Account.find(_int_or_none(request.args.get("playerid")))
+        if account:
+            map_lat = account["latitude"]
+            map_lng = account["longitude"]
 
         return render_template(
             "ruines.html",
@@ -642,6 +641,7 @@ class MerchantApp(Flask):
             gmaps_key=args.gmaps_key,
             lang="en",
             mapname=args.mapname,
+            account_name=account["username"] if account else None,
         )
 
     def raw_data(self):

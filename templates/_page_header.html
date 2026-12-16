@@ -2,14 +2,18 @@
     show_options: shows the Options button that opens the side panel of the map.
     map_href: where the title links to; the map of the same player when not given.
     active_page: the page shown, highlighted in the links.
-    link_target: the target of the page links, e.g. "_blank" to open them in a new tab. -#}
+    link_target: the target of the page links, e.g. "_blank" to open them in a new tab.
+    account_name: the name of the account of the playerid, shown after the map name. -#}
 {%- set playerid = request.args.get('playerid', '') %}
 {%- set map_link = map_href or ('./?playerid=' ~ (playerid|urlencode) if playerid else './') %}
-      <header id="header">
+      <header id="header"{% if account_name %} class="has-account"{% endif %}>
         {% if show_options %}
         <a href="#nav"><span class="label">Options</span></a>
         {% endif %}
-        <h1><a href="{{ map_link }}"{% if not show_options %} title="Back to the map"{% endif %}>{{mapname}}<img class='merchant icon' src="{{ url_for('static', filename='images/merchant.png').lstrip('/') }}" alt=""></a></h1>
+        <h1><a href="{{ map_link }}"{% if not show_options %} title="Back to the map"{% endif %}><span class="map-name">{{mapname}}</span><img class='merchant icon' src="{{ url_for('static', filename='images/merchant.png').lstrip('/') }}" alt=""></a></h1>
+        {% if account_name %}
+        <span class="account-name" title="Player">{{ account_name }}</span>
+        {% endif %}
         {% if playerid %}
         <div class="player-pages">
           {% for page, label in [('settlements', 'Settlements'), ('herds', 'Herds'), ('ruines', 'Ruines')] %}

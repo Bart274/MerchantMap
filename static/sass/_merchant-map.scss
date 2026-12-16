@@ -27,6 +27,58 @@ a {
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
   }
 
+  // One row: the title and the page links keep their size, the page links at the right end.
+  display: flex;
+  align-items: center;
+
+  > * {
+    flex: none;
+  }
+
+  .player-pages {
+    float: none;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  // The account of the playerid, after the map name: the only part of the bar that shrinks, cut with an ellipsis, so
+  // the page links stay on one line.
+  .account-name {
+    color: $m-text;
+    flex: 0 1 auto;
+    font-family: $m-font-title;
+    font-weight: 700;
+    margin-left: 0.75em;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    vertical-align: top;
+    white-space: nowrap;
+  }
+
+  // Below 1024px the page links show only their icons, so the bar stays on one line. On phones, the name of the
+  // player replaces the name of the map; the Merchant icon still links back to the map.
+  @media screen and (max-width: 1024px) {
+    .player-pages .label {
+      display: none;
+    }
+
+    .player-pages .page-icon {
+      margin-right: 0;
+    }
+  }
+
+  @media screen and (max-width: 480px) {
+    &.has-account .map-name {
+      display: none;
+    }
+
+    &.has-account .merchant.icon {
+      margin-left: 0;
+    }
+  }
+
   > a:hover,
   .player-pages a:hover {
     color: $m-gold;

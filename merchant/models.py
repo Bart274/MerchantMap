@@ -236,6 +236,14 @@ class Account(LatLongModel):
         return result
 
     @staticmethod
+    def find(player_id):
+        """Return the account of player_id, or None when it is not known (get_by_id returns a placeholder then)."""
+        if not player_id:
+            return None
+        with Account.database():
+            return Account.select().where(Account.uuid == player_id).dicts().first()
+
+    @staticmethod
     def get_by_username(username):
         try:
             with Account.database():
