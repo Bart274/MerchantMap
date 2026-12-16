@@ -88,6 +88,22 @@ def _image_base_url():
     return f"https://{args.image_base_domain}.com/static/"
 
 
+def _int_or_none(value):
+    """Return value as an int, or None when it is missing or not a number."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _float_or_none(value):
+    """Return value as a float, or None when it is missing or not a number."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class MerchantApp(Flask):
 
     def __init__(self, import_name, **kwargs):
@@ -664,7 +680,9 @@ class MerchantApp(Flask):
         lastaccounts = request.args.get("lastaccounts")
         lastlocations = request.args.get("lastlocations")
 
-        playerid = request.args.get("playerid", "")
+        # The player ids of the database are numbers: a playerid compared as the string of the query never matches
+        # (the locations of the player were never "owned").
+        playerid = _int_or_none(request.args.get("playerid"))
 
         if request.args.get("scanned", "true") == "true":
             d["lastslocs"] = request.args.get("scanned", "true")
@@ -673,15 +691,19 @@ class MerchantApp(Flask):
         if request.args.get("locations", "true") == "true":
             d["lastlocations"] = request.args.get("locations", "true")
 
-        # If old coords are not equal to current coords we have moved/zoomed!
-        if o_sw_lng is None or o_sw_lat is None or o_ne_lat is None or o_ne_lng is None:
-            new_area = True
-        elif o_sw_lng < sw_lng and o_sw_lat < sw_lat and o_ne_lat > ne_lat and o_ne_lng > ne_lng:
-            new_area = False  # We zoomed in no new area uncovered.
-        elif not (o_sw_lat == sw_lat and o_sw_lng == sw_lng and o_ne_lat == ne_lat and o_ne_lng == ne_lng):
+        # If old coords are not equal to current coords we have moved/zoomed! Compared as numbers, not as the
+        # strings of the query.
+        bounds = [_float_or_none(v) for v in (sw_lat, sw_lng, ne_lat, ne_lng)]
+        old_bounds = [_float_or_none(v) for v in (o_sw_lat, o_sw_lng, o_ne_lat, o_ne_lng)]
+        if None in bounds or None in old_bounds:
             new_area = True
         else:
-            new_area = False
+            f_sw_lat, f_sw_lng, f_ne_lat, f_ne_lng = bounds
+            f_o_sw_lat, f_o_sw_lng, f_o_ne_lat, f_o_ne_lng = old_bounds
+            # Zoomed in (no new area uncovered) or not moved: only the locations scanned since the last request.
+            new_area = not (
+                f_o_sw_lat <= f_sw_lat and f_o_sw_lng <= f_sw_lng and f_o_ne_lat >= f_ne_lat and f_o_ne_lng >= f_ne_lng
+            )
 
         # Pass current coords as old coords.
         d["oSwLat"] = sw_lat
@@ -725,11 +747,6 @@ class MerchantApp(Flask):
                             o_ne_lng=o_ne_lng,
                         )
                     )
-
-            all_accounts = Account.get_accounts(sw_lat, sw_lng, ne_lat, ne_lng, playerid)
-            account_ids = []
-            for uuid, acc in all_accounts.items():
-                account_ids.append(uuid)
 
         if request.args.get("locations", "true") == "true" and not args.no_locations:
             # Exclude ids of Occupation IDS that are hidden.
@@ -899,6 +916,8 @@ class MerchantApp(Flask):
 
 
 class CustomJSONProvider(DefaultJSONProvider):
+    # Sorting the keys of every location of a large area costs time and the map does not need it.
+    sort_keys = False
 
     @staticmethod
     def default(obj):

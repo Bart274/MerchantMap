@@ -51,7 +51,7 @@ def gc_paused(func):
     return wrapper
 
 
-db_schema_version = 5
+db_schema_version = 6
 
 LOCATION_OFFSET = 4
 
@@ -363,6 +363,9 @@ class Location(LatLongModel):
     excavate_possible = BooleanField(default=False, null=True)
     last_scanned = DateTimeField(index=True)
 
+    class Meta:
+        indexes = ((("latitude", "longitude"), False),)
+
     @staticmethod
     def _result_to_land_type_name(location_dict):
         land_type_name = location_dict["land_type_name"]
@@ -614,12 +617,12 @@ class Location(LatLongModel):
         o_ne_lat=None,
         o_ne_lng=None,
     ):
-        """Return the locations in the bounds, keyed by uuid.
+        """Return the locations in the bounds, keyed by uuid, with only the fields the map uses.
 
         include_unclaimed, when not None, is the set of the land types of the unclaimed locations to show: the
         others are hidden, all of them when it is empty.
         """
-        query = Location.select()
+        query = Location.select(*MAP_LOCATION_FIELDS)
 
         # A claimed location is hidden when its occupier is in exclude. An unclaimed one (occupier 0) is hidden when
         # occupier 0 is in exclude, or else when its land type is in exclude_unclaimed or not in include_unclaimed.
@@ -700,6 +703,22 @@ class Location(LatLongModel):
             locations[b["uuid"]] = b
 
         return locations
+
+
+# The fields of a location the map uses (markers, filters and labels).
+MAP_LOCATION_FIELDS = (
+    Location.uuid,
+    Location.latitude,
+    Location.longitude,
+    Location.land_type_id,
+    Location.land_type_name,
+    Location.district_id,
+    Location.occupation_id,
+    Location.player_id,
+    Location.player_name,
+    Location.name,
+    Location.last_scanned,
+)
 
 
 class LocationAction(LatLongModel):
@@ -1370,6 +1389,14 @@ def database_migrate(db, old_ver):
 
     if old_ver < 5:
         create_tables(db)
+
+    if old_ver < 6:
+        # The map selects the locations of its bounds: index them by coordinates, unless an index already does.
+        location_indexes = db.get_indexes("location")
+        if not any(index.columns[:2] == ["latitude", "longitude"] for index in location_indexes):
+            migrate(
+                migrator.add_index("location", ("latitude", "longitude"), False),
+            )
 
     log.info("Schema upgrade complete.")
     return True

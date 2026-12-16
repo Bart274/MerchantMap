@@ -85,6 +85,12 @@ function leafletOverlayGetMap() {
 
 function leafletMarkerSetIcon(opts) {
     var size = opts.scaledSize
+    // Leaflet replaces the icon element on every setIcon: skip it when nothing changed.
+    var iconKey = opts.url + '|' + size.width + 'x' + size.height
+    if (this._iconKey === iconKey) {
+        return
+    }
+    this._iconKey = iconKey
     L.Marker.prototype.setIcon.call(this, L.icon({
         iconUrl: opts.url,
         iconSize: [size.width, size.height],
@@ -138,17 +144,28 @@ function leafletInfoWindowClose() {
     this.marker.closePopup()
 }
 
+function leafletInfoWindowIsOpen() {
+    return this.marker.isPopupOpen()
+}
+
 function leafletInfoWindowOnCloseClick(handler) {
     this.marker.on('popupclose', handler)
 }
 
 function createLeafletInfoWindow(marker) {
     marker.bindPopup('', {autoPan: false})
+    // The label is built when the popup opens (also on Leaflet's own click), not on every data update.
+    marker.on('popupopen', function () {
+        if (marker.buildLabel) {
+            marker.setPopupContent(marker.buildLabel())
+        }
+    })
     return {
         marker: marker,
         setContent: leafletInfoWindowSetContent,
         open: leafletInfoWindowOpen,
         close: leafletInfoWindowClose,
+        isOpen: leafletInfoWindowIsOpen,
         onCloseClick: leafletInfoWindowOnCloseClick
     }
 }
@@ -197,10 +214,292 @@ function createLeafletRectangle(ne_lat, sw_lat, ne_lng, sw_lng, options) {
     return rectangle
 }
 
+//
+// Locations drawn by MapLibre: one GeoJSON source in a transparent MapLibre layer above the base map, instead of one
+// Leaflet marker (an <img> element) per location. The location point markers keep the interface of the other markers.
+//
+
+var LOCATION_ICON_BASE_SIZE = 90
+var locationPoints = null
+var locationPointLastId = 0
+
+// The icon size of getIconSizeBasedOnZoom(LOCATION_ICON_BASE_SIZE), from its minimum (10px) to its maximum (96px), at
+// the MapLibre zoom levels, one below the Leaflet ones (512px tiles). scale is 1 / the largest side of the image.
+function locationPointIconSizeExpression() {
+    var minZoom = 17 - (LOCATION_ICON_BASE_SIZE - 10) / 12 - 1
+    var maxZoom = 17 + (96 - LOCATION_ICON_BASE_SIZE) / 12 - 1
+    return ['interpolate', ['linear'], ['zoom'],
+        minZoom, ['*', 10, ['get', 'scale']],
+        maxZoom, ['*', 96, ['get', 'scale']]
+    ]
+}
+
+function createLocationPoints() {
+    map.createPane('locationPointsPane')
+    var pane = map.getPane('locationPointsPane')
+    pane.style.zIndex = 450 // above the scanned areas (400), under the account markers (600) and the popups (700)
+    pane.style.pointerEvents = 'none'
+
+    var layer = L.maplibreGL({
+        pane: 'locationPointsPane',
+        style: {version: 8, sources: {}, layers: []}
+    }).addTo(map)
+    var glMap = layer.getMaplibreMap()
+
+    locationPoints = {
+        glMap: glMap,
+        ready: false,
+        markers: {}, // point id -> marker on the map
+        images: {}, // icon url -> {state: pending|loading|loaded|failed, scale}
+        renderScheduled: false,
+        hovered: null
+    }
+
+    glMap.on('load', function () {
+        glMap.addSource('locations', {type: 'geojson', data: {type: 'FeatureCollection', features: []}})
+        glMap.addLayer({
+            id: 'locations',
+            type: 'symbol',
+            source: 'locations',
+            layout: {
+                'icon-image': ['get', 'icon'],
+                'icon-size': locationPointIconSizeExpression(),
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true
+            }
+        })
+        locationPoints.ready = true
+        $.each(locationPoints.images, function (url, image) {
+            if (image.state === 'pending') {
+                loadLocationPointImage(url)
+            }
+        })
+        scheduleLocationPointsRender()
+    })
+
+    // MapLibre is not interactive under Leaflet: find the location point under the mouse of the Leaflet events.
+    var lastMouseMove = null
+    map.on('mousemove', function (e) {
+        if (lastMouseMove === null) {
+            requestAnimationFrame(function () {
+                hoverLocationPoint(locationPointAt(lastMouseMove.latlng))
+                lastMouseMove = null
+            })
+        }
+        lastMouseMove = e
+    })
+    map.on('mouseout', function () {
+        hoverLocationPoint(null)
+    })
+    map.on('click', function (e) {
+        var marker = locationPointAt(e.latlng)
+        if (marker) {
+            fireLocationPointEvent(marker, 'click')
+        }
+    })
+}
+
+function scheduleLocationPointsRender() {
+    if (locationPoints.renderScheduled) {
+        return
+    }
+    locationPoints.renderScheduled = true
+    requestAnimationFrame(renderLocationPoints)
+}
+
+function renderLocationPoints() {
+    locationPoints.renderScheduled = false
+    if (!locationPoints.ready) {
+        return
+    }
+
+    var features = []
+    $.each(locationPoints.markers, function (id, marker) {
+        var image = locationPoints.images[marker._iconUrl]
+        if (!image || image.state !== 'loaded') {
+            return
+        }
+        features.push({
+            type: 'Feature',
+            id: marker._pointId,
+            geometry: {type: 'Point', coordinates: [marker._lng, marker._lat]},
+            properties: {icon: marker._iconUrl, scale: image.scale}
+        })
+    })
+    locationPoints.glMap.getSource('locations').setData({type: 'FeatureCollection', features: features})
+}
+
+// Load an icon into MapLibre once; the points using it are drawn once it is loaded.
+function loadLocationPointImage(url) {
+    var image = locationPoints.images[url]
+    if (!image) {
+        image = locationPoints.images[url] = {state: 'pending', scale: 0}
+    }
+    if (image.state !== 'pending' || !locationPoints.ready) {
+        return
+    }
+
+    image.state = 'loading'
+    var glMap = locationPoints.glMap
+    glMap.loadImage(url).then(function (response) {
+        var data = response.data
+        if (!glMap.hasImage(url)) {
+            glMap.addImage(url, data)
+        }
+        image.scale = 1 / Math.max(data.width, data.height, 1)
+        image.state = 'loaded'
+        scheduleLocationPointsRender()
+    }).catch(function () {
+        image.state = 'failed'
+    })
+}
+
+function locationPointAt(latlng) {
+    if (!locationPoints.ready) {
+        return null
+    }
+    var glMap = locationPoints.glMap
+    var features = glMap.queryRenderedFeatures(glMap.project([latlng.lng, latlng.lat]), {layers: ['locations']})
+    if (!features.length) {
+        return null
+    }
+    return locationPoints.markers[features[0].id] || null
+}
+
+function hoverLocationPoint(marker) {
+    var hovered = locationPoints.hovered
+    if (marker === hovered) {
+        return
+    }
+    locationPoints.hovered = marker
+    map.getContainer().style.cursor = marker ? 'pointer' : ''
+    if (hovered) {
+        fireLocationPointEvent(hovered, 'mouseout')
+    }
+    if (marker) {
+        fireLocationPointEvent(marker, 'mouseover')
+    }
+}
+
+function fireLocationPointEvent(marker, event) {
+    (marker._listeners[event] || []).forEach(function (handler) {
+        handler()
+    })
+}
+
+function createLocationPointInfoWindow(marker) {
+    var closeHandlers = []
+    return {
+        popup: null,
+        setContent: function (html) {
+            if (this.popup) {
+                this.popup.setContent(html)
+            }
+        },
+        open: function () {
+            if (!this.popup) {
+                this.popup = L.popup({autoPan: false})
+                var popup = this.popup
+                closeHandlers.forEach(function (handler) {
+                    popup.on('remove', handler)
+                })
+            }
+            this.popup.setLatLng([marker._lat, marker._lng])
+            this.popup.setContent(marker.buildLabel ? marker.buildLabel() : '')
+            this.popup.openOn(map)
+        },
+        close: function () {
+            if (this.popup) {
+                map.closePopup(this.popup)
+            }
+        },
+        isOpen: function () {
+            return !!this.popup && this.popup.isOpen()
+        },
+        onCloseClick: function (handler) {
+            closeHandlers.push(handler)
+            if (this.popup) {
+                this.popup.on('remove', handler)
+            }
+        }
+    }
+}
+
+function createLocationPointMarker(lat, lng) {
+    var marker = {
+        _pointId: ++locationPointLastId,
+        _lat: lat,
+        _lng: lng,
+        _iconUrl: null,
+        _onMap: false,
+        _listeners: {},
+        // MapLibre only draws what is in view: the marker stays on the map out of bounds, a pan does not redraw them all.
+        skipBoundsCulling: true,
+        setIcon: function (opts) {
+            if (opts.url === this._iconUrl) {
+                return
+            }
+            this._iconUrl = opts.url
+            loadLocationPointImage(opts.url)
+            if (this._onMap) {
+                scheduleLocationPointsRender()
+            }
+        },
+        setPosition: function (latlng) {
+            var lat = latOf(latlng)
+            var lng = lngOf(latlng)
+            if (lat === this._lat && lng === this._lng) {
+                return
+            }
+            this._lat = lat
+            this._lng = lng
+            if (this._onMap) {
+                scheduleLocationPointsRender()
+            }
+        },
+        getPosition: function () {
+            return L.latLng(this._lat, this._lng)
+        },
+        setZIndex: function () {},
+        setMap: function (value) {
+            if (value && !this._onMap) {
+                this._onMap = true
+                locationPoints.markers[this._pointId] = this
+                scheduleLocationPointsRender()
+            } else if (!value && this._onMap) {
+                this._onMap = false
+                delete locationPoints.markers[this._pointId]
+                if (locationPoints.hovered === this) {
+                    locationPoints.hovered = null
+                }
+                this.infoWindow.close()
+                scheduleLocationPointsRender()
+            }
+        },
+        getMap: function () {
+            return this._onMap ? map : null
+        },
+        addListener: function (event, handler) {
+            (this._listeners[event] = this._listeners[event] || []).push(handler)
+        }
+    }
+    marker.infoWindow = createLocationPointInfoWindow(marker)
+    return marker
+}
+
 function buildLeafletMapProvider() {
     return {
         createMarker: function (lat, lng) {
             var marker = createLeafletMarker(lat, lng)
+            marker.setMap(map)
+            return marker
+        },
+        // A location is a MapLibre point when WebGL is there, else a Leaflet marker.
+        createLocationMarker: function (lat, lng) {
+            if (!locationPoints) {
+                return this.createMarker(lat, lng)
+            }
+            var marker = createLocationPointMarker(lat, lng)
             marker.setMap(map)
             return marker
         },
@@ -249,7 +548,31 @@ function buildGoogleMapProvider() {
             marker.infoWindow.onCloseClick = function (handler) {
                 google.maps.event.addListener(marker.infoWindow, 'closeclick', handler)
             }
+            // The label is built when the info window opens, not on every data update.
+            var infoWindowOpen = marker.infoWindow.open
+            var infoWindowClose = marker.infoWindow.close
+            marker.infoWindow._open = false
+            marker.infoWindow.open = function () {
+                if (marker.buildLabel) {
+                    this.setContent(marker.buildLabel())
+                }
+                this._open = true
+                return infoWindowOpen.apply(this, arguments)
+            }
+            marker.infoWindow.close = function () {
+                this._open = false
+                return infoWindowClose.apply(this, arguments)
+            }
+            marker.infoWindow.isOpen = function () {
+                return this._open
+            }
+            google.maps.event.addListener(marker.infoWindow, 'closeclick', function () {
+                marker.infoWindow._open = false
+            })
             return marker
+        },
+        createLocationMarker: function (lat, lng) {
+            return this.createMarker(lat, lng)
         },
         createCircle: function (lat, lng, options) {
             return new google.maps.Circle({
@@ -416,6 +739,9 @@ function initMap() { // eslint-disable-line no-unused-vars
 
         MapProvider = buildLeafletMapProvider()
         map.setMapTypeId(Store.get('map_style'))
+        if (canUseVectorStyle()) {
+            createLocationPoints()
+        }
     } else {
         map = new google.maps.Map(document.getElementById('map'), {
             center: {
@@ -482,6 +808,7 @@ function initMap() { // eslint-disable-line no-unused-vars
         // just add it on a timer.
         redrawTimeout = setTimeout(function () {
             // We're done processing the list. Repaint.
+            resizeMarkersToZoom()
             markerCluster.repaint()
         }, 500)
     })
@@ -681,48 +1008,20 @@ function locationLabel(location) {
     return str
 }
 
-function updateAccountMarker(item, marker) {
+function setAccountIcon(item, marker) {
     var icon = "static/images/markers/male.png"
     if (item['sprite']) {
         icon = item['sprite'];
     }
-    let markerImage = icon
 
-    let markersize = 48
-    markersize = getIconSizeBasedOnZoom(markersize)
+    let markersize = getIconSizeBasedOnZoom(48)
     marker.setIcon({
-        url: markerImage,
+        url: icon,
         scaledSize: MapProvider.makeSize(markersize, markersize)
     })
-
-    marker.setZIndex(2)
-
-    marker.setPosition({lat: item['latitude'], lng: item['longitude']})
-
-    let needToReCenterMap = false
-    let playeridparam = getParameterByName('playerid')
-    let holdlocationparam = getParameterByName('hold')
-    if (playeridparam != null && holdlocationparam == null && playeridparam == item['uuid']) {
-        let currentMapCenter = getMapCenter()
-
-        if (item['latitude'].toFixed(5) != currentMapCenter['lat'].toFixed(5)) {
-            needToReCenterMap = true
-        }
-
-        if (item['longitude'].toFixed(5) != currentMapCenter['lng'].toFixed(5)) {
-            needToReCenterMap = true
-        }
-    }
-
-    if (needToReCenterMap){
-        centerMap(item['latitude'], item['longitude'], null)
-    }
-
-    marker.infoWindow.setContent(accountLabel(item))
-    return marker
 }
 
-function updateLocationMarker(item, marker) {
+function setLocationIcon(item, marker) {
     var icon = "static/images/markers/compass.png"
 
     if (item['player_name']) {
@@ -736,20 +1035,54 @@ function updateLocationMarker(item, marker) {
         icon = item['sprite'];
     }
 
-    let markerImage = icon
-
-    let markersize = 90
-    markersize = getIconSizeBasedOnZoom(markersize)
+    let markersize = getIconSizeBasedOnZoom(90)
     marker.setIcon({
-        url: markerImage,
+        url: icon,
         scaledSize: MapProvider.makeSize(markersize, markersize)
     })
+}
 
+// The label of a marker is built when its info window opens; one already open is refreshed now.
+function setMarkerLabel(marker, buildLabel) {
+    marker.buildLabel = buildLabel
+    if (marker.infoWindow.isOpen && marker.infoWindow.isOpen()) {
+        marker.infoWindow.setContent(buildLabel())
+    }
+}
+
+// Keep the map centered on the account of the playerid parameter, unless the hold parameter is set.
+function centerOnFollowedAccount(item) {
+    let playeridparam = getParameterByName('playerid')
+    let holdlocationparam = getParameterByName('hold')
+    if (playeridparam == null || holdlocationparam != null || playeridparam != item['uuid']) {
+        return
+    }
+
+    let currentMapCenter = getMapCenter()
+    if (item['latitude'].toFixed(5) != currentMapCenter['lat'].toFixed(5) ||
+            item['longitude'].toFixed(5) != currentMapCenter['lng'].toFixed(5)) {
+        centerMap(item['latitude'], item['longitude'], null)
+    }
+}
+
+function updateAccountMarker(item, marker) {
+    setAccountIcon(item, marker)
     marker.setZIndex(2)
-
     marker.setPosition({lat: item['latitude'], lng: item['longitude']})
+    centerOnFollowedAccount(item)
+    setMarkerLabel(marker, function () {
+        return accountLabel(item)
+    })
+    return marker
+}
 
-    marker.infoWindow.setContent(locationLabel(item))
+function updateLocationMarker(item, marker) {
+    setLocationIcon(item, marker)
+    marker.setZIndex(2)
+    marker.setPosition({lat: item['latitude'], lng: item['longitude']})
+    setMarkerLabel(marker, function () {
+        return locationLabel(item)
+    })
     return marker
 }
 
@@ -791,7 +1124,7 @@ function setupAccountMarker(item) {
 }
 
 function setupLocationMarker(item) {
-    var marker = MapProvider.createMarker(item['latitude'], item['longitude'])
+    var marker = MapProvider.createLocationMarker(item['latitude'], item['longitude'])
     updateLocationMarker(item, marker)
     if (Store.get('useLocationSidebar')) {
         marker.addListener('click', function () {
@@ -1020,18 +1353,21 @@ function clearStaleMarkers() {
 }
 
 function showInBoundsMarkers(markers, type) {
+    var mapBounds = map.getBounds()
     $.each(markers, function (key, value) {
         const item = markers[key]
         const marker = item.marker
         var show = false
 
         if (!item.hidden) {
-            if (typeof marker.getBounds === 'function') {
-                if (map.getBounds().intersects(marker.getBounds())) {
+            if (marker.skipBoundsCulling) {
+                show = true
+            } else if (typeof marker.getBounds === 'function') {
+                if (mapBounds.intersects(marker.getBounds())) {
                     show = true
                 }
             } else if (typeof marker.getPosition === 'function') {
-                if (map.getBounds().contains(marker.getPosition())) {
+                if (mapBounds.contains(marker.getPosition())) {
                     show = true
                 }
             }
@@ -1173,23 +1509,23 @@ function processLocation(i, item) {
     mapData.locations[item['uuid']] = item
 }
 
-function updateAccounts() {
+// The icon size follows the zoom: resize the markers when it changes, not on every data update.
+function resizeMarkersToZoom() {
+    $.each(mapData.accounts, function (key, value) {
+        setAccountIcon(value, value.marker)
+    })
+    $.each(mapData.locations, function (key, value) {
+        setLocationIcon(value, value.marker)
+    })
+}
+
+function centerOnFollowedAccounts() {
     if (!Store.get('showAccounts')) {
         return false
     }
 
     $.each(mapData.accounts, function (key, value) {
-        value.marker = updateAccountMarker(value, value.marker)
-    })
-}
-
-function updateLocations() {
-    if (!Store.get('showLocations')) {
-        return false
-    }
-
-    $.each(mapData.locations, function (key, value) {
-        value.marker = updateLocationMarker(value, value.marker)
+        centerOnFollowedAccount(value)
     })
 }
 
@@ -1222,8 +1558,9 @@ function updateScanned() {
         return false
     }
 
+    var mapBounds = map.getBounds()
     $.each(mapData.scanned, function (key, value) {
-        if (map.getBounds().intersects(value.marker.getBounds())) {
+        if (mapBounds.intersects(value.marker.getBounds())) {
             value.marker.setOptions({
                 fillColor: getColorByDate(value['last_modified'])
             })
@@ -1266,8 +1603,7 @@ function updateMap() {
         markerCluster.redraw()
 
         updateScanned()
-        updateAccounts()
-        updateLocations()
+        centerOnFollowedAccounts()
 
         oSwLat = result.oSwLat
         oSwLng = result.oSwLng
