@@ -521,11 +521,12 @@ def log_resource_usage_loop(loop_delay_ms=60000):
 # error's string representation.
 def check_output_catch(command):
     try:
-        result = subprocess.check_output(command, stderr=subprocess.STDOUT, shell=True)
+        result = subprocess.check_output(command, stderr=subprocess.STDOUT, shell=True, text=True)
+    except subprocess.CalledProcessError as ex:
+        result = "ERROR: " + (ex.output or "").replace(os.linesep, " ")
     except Exception as ex:
-        result = "ERROR: " + ex.output.replace(os.linesep, " ")
-    finally:
-        return result.strip()
+        result = "ERROR: " + str(ex)
+    return result.strip()
 
 
 # Automatically censor all necessary fields. Lists will return their
