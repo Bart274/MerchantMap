@@ -261,6 +261,11 @@ def main():
         t.daemon = True
         t.start()
 
+    if app is not None and args.rankings_interval > 0:
+        t = Thread(target=app.fetch_rankings_loop, name="rankings", args=(args.rankings_interval,))
+        t.daemon = True
+        t.start()
+
     if not args.map_only:
         # Database cleaner; really only need one ever.
         if args.db_cleanup:

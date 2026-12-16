@@ -50,7 +50,7 @@ def gc_paused(func):
     return wrapper
 
 
-db_schema_version = 6
+db_schema_version = 7
 
 LOCATION_OFFSET = 4
 
@@ -1155,6 +1155,208 @@ class LandTypeCommodity(BaseModel):
         return sorted(commodities, key=lambda c: (c["type_name"] or "", c["name"] or ""))
 
 
+# The areas with a ranking in the public API, in the order their rankings are fetched.
+RANKING_AREA_TYPES = ("world", "continent", "country", "region")
+
+
+class RankingArea(BaseModel):
+    """An area with a ranking in the public API: the world, a continent, a country or a region.
+
+    The uuid is <area_type>_<id>, as the ids of the continents, countries and regions overlap; the world is world_0.
+    The ranking of a tracked area is fetched once a day (see next_to_fetch); ranking_updated is when it was fetched.
+    The world is always tracked: only the continents, countries and regions can be untracked.
+    """
+
+    uuid = CharField(primary_key=True, max_length=32)
+    area_type = CharField(max_length=10, index=True)
+    area_id = IntegerField()
+    name = Utf8mb4CharField(max_length=250, default="")
+    code = CharField(max_length=10, null=True)
+    continent_id = IntegerField(null=True)
+    country_id = IntegerField(null=True)
+    track = BooleanField(default=False, index=True)
+    ranking_updated = DateTimeField(null=True)
+    last_scanned = DateTimeField()
+
+    WORLD_UUID = "world_0"
+
+    @staticmethod
+    def make_uuid(area_type, area_id):
+        return f"{area_type}_{area_id}"
+
+    @staticmethod
+    def world_row(now):
+        return {
+            "uuid": RankingArea.WORLD_UUID,
+            "area_type": "world",
+            "area_id": 0,
+            "name": "World",
+            "code": None,
+            "continent_id": None,
+            "country_id": None,
+            "track": True,
+            "last_scanned": now,
+        }
+
+    @staticmethod
+    def ensure_world():
+        """Create the world when it is missing, tracked, so its ranking is fetched before the areas are, and keep it
+        tracked."""
+        with RankingArea.database():
+            world = RankingArea.select(RankingArea.track).where(RankingArea.uuid == RankingArea.WORLD_UUID).first()
+            if world is None:
+                now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+                RankingArea.insert(RankingArea.world_row(now)).execute()
+            elif not world.track:
+                RankingArea.update(track=True).where(RankingArea.uuid == RankingArea.WORLD_UUID).execute()
+
+    @staticmethod
+    def get_areas(tracked_only=False):
+        """Return the areas, the world first, then the continents, countries and regions, each by name."""
+        RankingArea.ensure_world()
+        with RankingArea.database():
+            query = RankingArea.select()
+            if tracked_only:
+                query = query.where(RankingArea.track == True)  # noqa: E712
+            areas = list(query.dicts())
+        areas.sort(key=lambda area: (RANKING_AREA_TYPES.index(area["area_type"]), area["name"].lower()))
+        return areas
+
+    @staticmethod
+    def store_areas(rows):
+        """Insert the new areas of rows and update the name, code and parents of the known ones, keeping their track
+        and ranking_updated. Return the number of new areas."""
+        with RankingArea.database():
+            known = {row.uuid for row in RankingArea.select(RankingArea.uuid)}
+            new_rows = [row for row in rows if row["uuid"] not in known]
+            with RankingArea.database().atomic():
+                for row in rows:
+                    if row["uuid"] in known:
+                        changes = {key: value for key, value in row.items() if key not in ("uuid", "area_type", "area_id")}
+                        RankingArea.update(changes).where(RankingArea.uuid == row["uuid"]).execute()
+                for start in range(0, len(new_rows), 100):
+                    RankingArea.insert_many(new_rows[start : start + 100]).execute()
+        return len(new_rows)
+
+    @staticmethod
+    def set_track(uuid, track):
+        """Track the ranking of the area uuid, or stop tracking it. Return False when there is no such area, or when
+        it is the world, which is always tracked."""
+        if uuid == RankingArea.WORLD_UUID:
+            return bool(track)
+        with RankingArea.database():
+            return RankingArea.update(track=bool(track)).where(RankingArea.uuid == uuid).execute() > 0
+
+    @staticmethod
+    def set_ranking_updated(uuid, when):
+        with RankingArea.database():
+            RankingArea.update(ranking_updated=when).where(RankingArea.uuid == uuid).execute()
+
+    @staticmethod
+    def next_to_fetch(now):
+        """Return the next tracked area whose ranking needs fetching, or None, as merchantbot picks them.
+
+        First the areas never fetched or fetched more than 24 hours ago, the world first, then the continents,
+        countries and regions, the oldest first. When there are none, from 02:00 UTC on, the areas fetched on the
+        previous UTC day, in the same order: so every tracked ranking is fetched again each day.
+        """
+        RankingArea.ensure_world()
+        stale_before = now - datetime.timedelta(hours=24)
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        yesterday_start = today_start - datetime.timedelta(days=1)
+        conditions = [
+            RankingArea.ranking_updated.is_null() | (RankingArea.ranking_updated < stale_before),
+        ]
+        if now >= today_start + datetime.timedelta(hours=2):
+            conditions.append(
+                (RankingArea.ranking_updated >= yesterday_start) & (RankingArea.ranking_updated < today_start)
+            )
+        with RankingArea.database():
+            for condition in conditions:
+                for area_type in RANKING_AREA_TYPES:
+                    query = (
+                        RankingArea.select()
+                        .where((RankingArea.track == True) & (RankingArea.area_type == area_type) & condition)  # noqa: E712
+                        .order_by(RankingArea.ranking_updated.asc(), RankingArea.uuid)
+                        .limit(1)
+                        .dicts()
+                    )
+                    for area in query:
+                        return area
+        return None
+
+
+class RankingEntry(BaseModel):
+    """A position in the ranking of an area, as the public API last returned it. The uuid is <area uuid>_<rank>."""
+
+    uuid = CharField(primary_key=True, max_length=48)
+    area_uuid = CharField(max_length=32, index=True)
+    rank = IntegerField()
+    player_id = IntegerField(null=True, index=True)
+    name = Utf8mb4CharField(max_length=250, default="")
+    title = Utf8mb4CharField(max_length=250, default="")
+    might = IntegerField(default=0)
+    last_scanned = DateTimeField()
+
+    @staticmethod
+    def replace_ranking(area_uuid, entries, now):
+        """Replace the ranking of the area area_uuid by entries of the public API (rank, player_id, name, title,
+        might). Return the number of positions stored."""
+        rows = {}
+        for entry in entries:
+            rank = entry.get("rank")
+            if not rank or not entry.get("name"):
+                continue
+            rows[rank] = {
+                "uuid": f"{area_uuid}_{rank}",
+                "area_uuid": area_uuid,
+                "rank": rank,
+                "player_id": entry.get("player_id"),
+                "name": entry.get("name") or "",
+                "title": entry.get("title") or "",
+                "might": entry.get("might") or 0,
+                "last_scanned": now,
+            }
+        rows = list(rows.values())
+        with RankingEntry.database():
+            with RankingEntry.database().atomic():
+                RankingEntry.delete().where(RankingEntry.area_uuid == area_uuid).execute()
+                for start in range(0, len(rows), 100):
+                    RankingEntry.insert_many(rows[start : start + 100]).execute()
+        return len(rows)
+
+    @staticmethod
+    def get_leaderboard():
+        """Return the tracked areas and every account with its positions in their rankings.
+
+        A position is matched to an account by its player id, or by the name when the ranking has no player id.
+        The positions of a player are {area uuid: {"rank": rank, "might": might}}.
+        """
+        areas = RankingArea.get_areas(tracked_only=True)
+        area_uuids = [area["uuid"] for area in areas]
+        with Account.database():
+            players = list(Account.select(Account.uuid, Account.username, Account.call_title).dicts())
+            entries = []
+            if area_uuids:
+                entries = list(
+                    RankingEntry.select(
+                        RankingEntry.area_uuid, RankingEntry.rank, RankingEntry.player_id, RankingEntry.name,
+                        RankingEntry.might,
+                    )
+                    .where(RankingEntry.area_uuid << area_uuids)
+                    .dicts()
+                )
+        by_id = {player["uuid"]: player for player in players}
+        by_name = {player["username"]: player for player in players if player["username"]}
+        for player in players:
+            player["positions"] = {}
+        for entry in entries:
+            player = by_id.get(entry["player_id"]) if entry["player_id"] else by_name.get(entry["name"])
+            if player is not None:
+                player["positions"][entry["area_uuid"]] = {"rank": entry["rank"], "might": entry["might"]}
+        return {"areas": areas, "players": players}
+
+
 class Versions(BaseModel):
     key = Utf8mb4CharField()
     val = SmallIntegerField()
@@ -1260,6 +1462,8 @@ def create_tables(db):
         CommodityType,
         Commodity,
         LandTypeCommodity,
+        RankingArea,
+        RankingEntry,
     ]
     with db:
         for table in tables:
@@ -1280,6 +1484,8 @@ def drop_tables(db):
         CommodityType,
         Commodity,
         LandTypeCommodity,
+        RankingArea,
+        RankingEntry,
         Versions,
     ]
     with db:
@@ -1389,6 +1595,10 @@ def database_migrate(db, old_ver):
             migrate(
                 migrator.add_index("location", ("latitude", "longitude"), False),
             )
+
+    if old_ver < 7:
+        # The areas of the public API with their rankings.
+        create_tables(db)
 
     log.info("Schema upgrade complete.")
     return True

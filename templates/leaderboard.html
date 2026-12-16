@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+
+        <title>{{mapname}} - Leaderboard</title>
+
+        <link rel="icon" href="{{ url_for('static', filename='images/appicons/leaderboard_favicon.png').lstrip('/') }}" type="image/png">
+        <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/appicons/leaderboard_favicon.png').lstrip('/') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='dist/css/leaderboard.min.css').lstrip('/') }}">
+
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black">
+        <meta name="apple-mobile-web-app-title" content="{{mapname}} Leaderboard">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="theme-color" content="#3b3b3b">
+    </head>
+    <body class="leaderboardPage">
+        {% with active_page='leaderboard' %}{% include '_page_header.html' %}{% endwith %}
+        <div align="center">
+            <div id="leaderboard-filters">
+                <button type="button" id="ranked-only">Only players in a ranking</button>
+            </div>
+            <span id="resultcount">0 Players found.</span>
+            <span id="note">Positions in the rankings tracked on the <a href="rankings">rankings page</a>. Click a column to sort by it.</span>
+            <div id="loader_placeholder">
+                <div class="loader"></div>
+            </div>
+        </div>
+
+        <table id="myTable">
+            <thead>
+                <tr class="header">
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+        <!-- Load JS libs before custom scripts. -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
+        <script src="{{ url_for('static', filename='dist/js/leaderboard.min.js').lstrip('/') }}"></script>
+    </body>
+</html>

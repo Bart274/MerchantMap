@@ -1,4 +1,5 @@
-{#- Header bar shared by the map and the pages of a player (settlements, herds, ruines).
+{#- Header bar shared by the map and its pages: the pages of a player (settlements, herds, ruines), shown with a
+    playerid, and the leaderboard, always shown. The rankings page is not linked in it, only from the leaderboard.
     show_options: shows the Options button that opens the side panel of the map.
     map_href: where the title links to; the map of the same player when not given.
     active_page: the page shown, highlighted in the links.
@@ -6,6 +7,12 @@
     account_name: the name of the account of the playerid, shown after the map name. -#}
 {%- set playerid = request.args.get('playerid', '') %}
 {%- set map_link = map_href or ('./?playerid=' ~ (playerid|urlencode) if playerid else './') %}
+{%- set player_query = '?playerid=' ~ (playerid|urlencode) if playerid else '' %}
+{%- set pages = [] %}
+{%- if playerid %}
+{%- set pages = [('settlements', 'Settlements', 'Settlements of this player'), ('herds', 'Herds', 'Herds of this player'), ('ruines', 'Ruines', 'Ruines of this player')] %}
+{%- endif %}
+{%- set pages = pages + [('leaderboard', 'Leaderboard', 'The positions of the players in the tracked rankings')] %}
       <header id="header"{% if account_name %} class="has-account"{% endif %}>
         {% if show_options %}
         <a href="#nav"><span class="label">Options</span></a>
@@ -14,11 +21,9 @@
         {% if account_name %}
         <span class="account-name" title="Player">{{ account_name }}</span>
         {% endif %}
-        {% if playerid %}
         <div class="player-pages">
-          {% for page, label in [('settlements', 'Settlements'), ('herds', 'Herds'), ('ruines', 'Ruines')] %}
-          <a href="{{ page }}?playerid={{ playerid|urlencode }}" title="{{ label }} of this player"{% if page == active_page %} class="active"{% endif %}{% if link_target %} target="{{ link_target }}" rel="noopener"{% endif %}><img class="page-icon" src="{{ url_for('static', filename='images/appicons/' ~ page ~ '_64x64.png').lstrip('/') }}" alt=""><span class="label">{{ label }}</span></a>
+          {% for page, label, title in pages %}
+          <a href="{{ page }}{{ player_query }}" title="{{ title }}"{% if page == active_page %} class="active"{% endif %}{% if link_target %} target="{{ link_target }}" rel="noopener"{% endif %}><img class="page-icon" src="{{ url_for('static', filename='images/appicons/' ~ page ~ '_64x64.png').lstrip('/') }}" alt=""><span class="label">{{ label }}</span></a>
           {% endfor %}
         </div>
-        {% endif %}
       </header>

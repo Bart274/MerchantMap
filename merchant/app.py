@@ -29,6 +29,9 @@ from .models import (
     CommodityType,
     Commodity,
     LandTypeCommodity,
+    RankingArea,
+    RankingEntry,
+    RANKING_AREA_TYPES,
     Versions,
 )
 from .utils import get_args, now, dottedQuadToNum
@@ -137,6 +140,16 @@ class MerchantApp(Flask):
 
         self.route("/ruines", methods=["GET"])(self.ruineview)
         self.route("/raw_ruines", methods=["POST"])(self.raw_ruines)
+
+        self.route("/rankings", methods=["GET"])(self.rankingsview)
+        self.route("/raw_rankings", methods=["POST"])(self.raw_rankings)
+        self.route("/leaderboard", methods=["GET"])(self.leaderboardview)
+        self.route("/raw_leaderboard", methods=["POST"])(self.raw_leaderboard)
+        if not args.map_only:
+            self.route("/rankings_refresh", methods=["POST"])(self.rankings_refresh)
+            self.route("/rankings_track", methods=["POST"])(self.rankings_track)
+        # When the areas were last fetched from the public API: the button cannot fetch them again within a minute.
+        self.ranking_areas_fetched = None
 
         if not args.map_only:
             self.route("/game_webhook", methods=["GET", "POST"])(self.game_webhook)
@@ -382,6 +395,96 @@ class MerchantApp(Flask):
         log.info("Static data version %s fetched.", data.get("version", ""))
         return True
 
+    def public_api_get(self, path):
+        """GET path of the public API of the game, as merchantbot does. Return the response, or None without one."""
+        url = f"{get_args().public_api_url.rstrip('/')}/{path}"
+        try:
+            return requests.get(url, headers={"Accept": "application/json"}, timeout=10)
+        except requests.RequestException as e:
+            log.warning("Fetching %s failed: %s", url, e)
+            return None
+
+    def fetch_ranking_areas(self):
+        """Fetch the continents, countries and regions of the public API and store them, with the world.
+
+        Return the number of areas of each type and the number of new ones, or None when the API did not answer.
+        """
+        now_date = datetime.now(UTC).replace(tzinfo=None)
+        rows = [RankingArea.world_row(now_date)]
+        for area_type, path in (("continent", "continents"), ("country", "countries"), ("region", "regions")):
+            response = self.public_api_get(path)
+            if response is None or not response.ok:
+                log.warning("Fetching the %s of the public API failed.", path)
+                return None
+            try:
+                items = (response.json().get("data") or {}).get(path) or []
+            except ValueError:
+                log.warning("The %s of the public API are not JSON.", path)
+                return None
+            for item in items:
+                if item.get("id") is None:
+                    continue
+                rows.append(
+                    {
+                        "uuid": RankingArea.make_uuid(area_type, item["id"]),
+                        "area_type": area_type,
+                        "area_id": item["id"],
+                        "name": item.get("name") or "",
+                        "code": item.get("code") or item.get("country_code"),
+                        "continent_id": item.get("continent_id"),
+                        "country_id": item.get("country_id"),
+                        "last_scanned": now_date,
+                    }
+                )
+        new = RankingArea.store_areas(rows)
+        counts = {area_type: sum(1 for row in rows if row["area_type"] == area_type) for area_type in RANKING_AREA_TYPES}
+        log.info("Fetched the areas of the public API: %s, %d new.", counts, new)
+        return {"counts": counts, "new": new}
+
+    def fetch_next_ranking(self):
+        """Fetch the ranking of the next tracked area that needs it (RankingArea.next_to_fetch), as merchantbot does.
+
+        ranking_updated is set when the API answered, also with a 4xx that will not fix itself; without an answer or
+        on a server error the area is tried again on the next run. Return None when no area needs fetching, else
+        whether the ranking was fetched.
+        """
+        now_date = datetime.now(UTC).replace(tzinfo=None)
+        area = RankingArea.next_to_fetch(now_date)
+        if area is None:
+            return None
+        if area["area_type"] == "world":
+            path = "rankings/world?limit=100"
+        else:
+            path = f"rankings/{area['area_type']}/{area['area_id']}?limit=100"
+
+        response = self.public_api_get(path)
+        if response is None or response.status_code >= 500:
+            log.warning("Fetching the ranking of %s failed, tried again on the next run.", area["name"])
+            return False
+        if response.ok:
+            try:
+                data = response.json().get("data") or {}
+            except ValueError:
+                log.warning("The ranking of %s is not JSON, tried again on the next run.", area["name"])
+                return False
+            entries = data.get("entries", data.get("rankings", []))
+            if entries:
+                count = RankingEntry.replace_ranking(area["uuid"], entries, now_date)
+                log.info("Fetched the ranking of %s: %d positions.", area["name"], count)
+        else:
+            log.warning("The ranking of %s returned HTTP %s.", area["name"], response.status_code)
+        RankingArea.set_ranking_updated(area["uuid"], now_date)
+        return response.ok
+
+    def fetch_rankings_loop(self, interval_seconds):
+        """Fetch the ranking of one tracked area every interval_seconds, so each is fetched once a day."""
+        while True:
+            try:
+                self.fetch_next_ranking()
+            except Exception as e:
+                log.exception("Fetching the rankings failed: %s.", e)
+            time.sleep(interval_seconds)
+
     def fetch_static_data_loop(self, interval_minutes):
         while True:
             try:
@@ -593,6 +696,58 @@ class MerchantApp(Flask):
             mapname=args.mapname,
             account_name=account["username"] if account else None,
         )
+
+    def _ranking_page(self, template):
+        """Render the rankings or leaderboard page, with the account of the playerid in the header."""
+        self.heartbeat[0] = now()
+        args = get_args()
+        if args.on_demand_timeout > 0:
+            self.control_flags["on_demand"].clear()
+
+        account = Account.find(_int_or_none(request.args.get("playerid")))
+
+        return render_template(
+            template,
+            gmaps_key=args.gmaps_key,
+            lang="en",
+            mapname=args.mapname,
+            account_name=account["username"] if account else None,
+            editable=not args.map_only,
+        )
+
+    def rankingsview(self):
+        return self._ranking_page("rankings.html")
+
+    def leaderboardview(self):
+        return self._ranking_page("leaderboard.html")
+
+    def raw_rankings(self):
+        self.heartbeat[0] = now()
+        return jsonify({"areas": RankingArea.get_areas(), "editable": not get_args().map_only})
+
+    def raw_leaderboard(self):
+        self.heartbeat[0] = now()
+        return jsonify(RankingEntry.get_leaderboard())
+
+    def rankings_refresh(self):
+        """Fetch the continents, countries and regions of the public API, at most once a minute."""
+        now_date = datetime.now(UTC).replace(tzinfo=None)
+        if self.ranking_areas_fetched and (now_date - self.ranking_areas_fetched).total_seconds() < 60:
+            return jsonify({"error": "The areas were fetched less than a minute ago."}), 429
+        self.ranking_areas_fetched = now_date
+        result = self.fetch_ranking_areas()
+        if result is None:
+            return jsonify({"error": "The public API did not answer, try again later."}), 502
+        return jsonify(result)
+
+    def rankings_track(self):
+        uuid = request.form.get("uuid", "")
+        track = request.form.get("track") == "true"
+        if uuid == RankingArea.WORLD_UUID and not track:
+            return jsonify({"error": "The world ranking is always tracked."}), 400
+        if not RankingArea.set_track(uuid, track):
+            return jsonify({"error": f"Unknown area {uuid}."}), 404
+        return jsonify({"uuid": uuid, "track": track})
 
     def herdview(self):
         self.heartbeat[0] = now()

@@ -1,0 +1,130 @@
+@use "sass:meta";
+@use "libs/merchant-theme" as *;
+
+table, th, td {
+  border: 1px solid black;
+}
+
+#myTable {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 16px;
+}
+
+#myTable th, #myTable td {
+  text-align: left;
+  padding: 8px 12px;
+}
+
+.loader {
+  border: 16px solid #f3f3f3;
+  border-top: 16px solid #3498db;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+// Merchant game theme, last so it overrides the rules above.
+@include meta.load-css('merchant-list');
+
+#note,
+#fetchresult {
+  color: $m-text-secondary;
+  display: block;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+#ranking-actions {
+  margin: 12px 0 4px;
+
+  button {
+    margin: 0 4px;
+    padding: 10px 16px;
+
+    &:disabled {
+      opacity: 0.5;
+    }
+  }
+}
+
+// The areas as a tree: the deeper the level, the further in and the lighter.
+#myTable {
+  .area-name {
+    white-space: nowrap;
+  }
+
+  tr.world .area-name,
+  tr.continent .area-name {
+    color: $m-gold;
+    font-family: $m-font-title;
+    font-weight: 700;
+  }
+
+  tr.world .area-name {
+    font-size: 1.25em;
+  }
+
+  tr.country .area-name {
+    font-weight: 700;
+  }
+
+  tr.region {
+    font-size: 14px;
+  }
+
+  button.toggle {
+    background: none;
+    border: none;
+    box-shadow: none;
+    color: $m-gold;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 0;
+    width: 18px;
+
+    &::before {
+      content: "\25BC";
+    }
+
+    &.collapsed::before {
+      content: "\25B6";
+    }
+  }
+
+  .toggle-space {
+    display: inline-block;
+    width: 18px;
+  }
+
+  .track-cell {
+    text-align: center;
+  }
+
+  input.track {
+    accent-color: $m-gold;
+    cursor: pointer;
+    height: 18px;
+    width: 18px;
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  .pulled {
+    white-space: nowrap;
+  }
+}

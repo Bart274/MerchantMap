@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+
+        <title>{{mapname}} - Rankings</title>
+
+        <link rel="icon" href="{{ url_for('static', filename='images/appicons/rankings_favicon.png').lstrip('/') }}" type="image/png">
+        <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/appicons/rankings_favicon.png').lstrip('/') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='dist/css/rankings.min.css').lstrip('/') }}">
+
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black">
+        <meta name="apple-mobile-web-app-title" content="{{mapname}} Rankings">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="theme-color" content="#3b3b3b">
+    </head>
+    <body class="rankingsPage">
+        {% with active_page='rankings' %}{% include '_page_header.html' %}{% endwith %}
+        <div align="center">
+            <div id="ranking-actions">
+                <button type="button" id="fetch-areas"{% if not editable %} disabled title="This map does not take input."{% endif %}>Fetch continents, countries and regions</button>
+                <button type="button" id="expand-all">Expand all</button>
+                <button type="button" id="collapse-all">Collapse all</button>
+            </div>
+            <span id="fetchresult"></span>
+            <span id="resultcount">0 Areas found.</span>
+            <span id="note">The ranking of each tracked area is pulled once a day, one area a minute. The world ranking is always tracked.</span>
+            <div id="loader_placeholder">
+                <div class="loader"></div>
+            </div>
+        </div>
+
+        <table id="myTable">
+            <thead>
+                <tr class="header">
+                    <th>Area</th>
+                    <th>Type</th>
+                    <th>Code</th>
+                    <th>Track</th>
+                    <th>Ranking Pulled</th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+        <!-- Load JS libs before custom scripts. -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment.min.js"></script>
+        <script src="{{ url_for('static', filename='dist/js/rankings.min.js').lstrip('/') }}"></script>
+    </body>
+</html>

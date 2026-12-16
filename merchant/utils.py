@@ -146,6 +146,18 @@ def get_args():
         help="Language sent to the game API as Accept-Language, as the app does since 3.11.3.",
         default="en",
     )
+    group = parser.add_argument_group("Rankings")
+    group.add_argument(
+        "--public-api-url",
+        help="Public API of the game with the continents, countries, regions and their rankings, as merchantbot uses.",
+        default="https://api.merchantthegame.com/v1/public",
+    )
+    group.add_argument(
+        "--rankings-interval",
+        help="Fetch the ranking of one tracked area every X seconds, 0 to disable.",
+        type=int,
+        default=60,
+    )
     parser.add_argument("-px", "--proxy", help="Proxy url (e.g. socks5://127.0.0.1:9050)", action="append")
     parser.add_argument(
         "-pxsc",
