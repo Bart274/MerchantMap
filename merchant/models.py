@@ -21,10 +21,9 @@ from playhouse.migrate import migrate, MySQLMigrator
 import datetime
 from cachetools import TTLCache
 from timeit import default_timer
-import geopy
 
-from merchant.utils import get_args, cellid, date_secs
-from merchant.transform import transform_from_wgs_to_gcj, get_new_coords
+from merchant.utils import get_args, cellid, date_secs, distance_m
+from merchant.transform import transform_from_wgs_to_gcj
 
 
 log = logging.getLogger(__name__)
@@ -509,9 +508,7 @@ class Location(LatLongModel):
             elif b["occupation_id"] == 37:
                 b["name"] = "Standing Stones"
 
-            dd_lat = b["latitude"]
-            dd_lng = b["longitude"]
-            distance = round(geopy.distance.geodesic((acc_lat, acc_lng), (dd_lat, dd_lng)).km * 1000)
+            distance = distance_m(acc_lat, acc_lng, b["latitude"], b["longitude"])
             b["distance"] = distance
 
             locations[b["uuid"]] = b
@@ -563,9 +560,7 @@ class Location(LatLongModel):
             b["sprite"] = Location._result_to_sprite(b)
             b["land_type_name"] = Location._result_to_land_type_name(b)
 
-            dd_lat = b["latitude"]
-            dd_lng = b["longitude"]
-            distance = round(geopy.distance.geodesic((acc_lat, acc_lng), (dd_lat, dd_lng)).km * 1000)
+            distance = distance_m(acc_lat, acc_lng, b["latitude"], b["longitude"])
             b["distance"] = distance
 
             locations[b["uuid"]] = b
@@ -787,9 +782,7 @@ class Settlement(BaseModel):
             b["land_type_name"] = Location._result_to_land_type_name(location)
             b["district_id"] = location["district_id"]
 
-            dd_lat = b["latitude"]
-            dd_lng = b["longitude"]
-            distance = round(geopy.distance.geodesic((acc_lat, acc_lng), (dd_lat, dd_lng)).km * 1000)
+            distance = distance_m(acc_lat, acc_lng, b["latitude"], b["longitude"])
             b["distance"] = distance
 
             b["almost_full"] = (
@@ -1160,15 +1153,6 @@ class Versions(BaseModel):
 
     class Meta:
         primary_key = False
-
-
-def hex_bounds(center, steps=None, radius=None):
-    sp_dist = 0.07 * (2 * steps + 1) if steps else radius
-    n = get_new_coords(center, sp_dist, 0)[0]
-    e = get_new_coords(center, sp_dist, 90)[1]
-    s = get_new_coords(center, sp_dist, 180)[0]
-    w = get_new_coords(center, sp_dist, 270)[1]
-    return n, e, s, w
 
 
 def db_updater(q, db):
