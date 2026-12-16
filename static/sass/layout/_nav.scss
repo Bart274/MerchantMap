@@ -1,12 +1,14 @@
+@use "sass:color";
+@use "../libs" as *;
 /* Nav */
 
   #nav {
     @include vendor('transform', 'translateX(-20.50em)');
-    @include vendor('transition', ('transform #{_duration(nav)} ease', 'box-shadow #{_duration(nav)} ease', 'visibility #{_duration(nav)}'));
+    @include vendor('transition', ('transform #{duration(nav)} ease', 'box-shadow #{duration(nav)} ease', 'visibility #{duration(nav)}'));
     -webkit-overflow-scrolling: touch;
     background: #F8F8F8;
     box-shadow: none;
-    color: _palette(accent2, fg-bold);
+    color: palette(accent2, fg-bold);
     height: -webkit-calc(100% - 3.5em);
     height: -moz-calc(100% - 3.5em);
     height: calc(100% - 3.5em);
@@ -21,14 +23,14 @@
     h3 {
       font-size: 18px;
       font-family: 'Open Sans', sans-serif;
-      color: darken(_palette(accent2, bg), 12);
+      color: color.adjust(palette(accent2, bg), $lightness: -12%);
     }
     p {
       margin-bottom: 20px;
-      color: darken(_palette(accent2, bg), 12);
+      color: color.adjust(palette(accent2, bg), $lightness: -12%);
     }
     > ul {
-      margin: 0 0 (_size(element-margin) * 0.5) 0;
+      margin: 0 0 (size(element-margin) * 0.5) 0;
 
       &.links {
         list-style: none;
@@ -39,10 +41,10 @@
 
           > a:not(.button) {
             border: 0;
-            border-top: solid 1px _palette(accent2, border);
+            border-top: solid 1px palette(accent2, border);
             color: inherit;
             display: block;
-            letter-spacing: _size(letter-spacing-alt);
+            letter-spacing: size(letter-spacing-alt);
             line-height: 3.5em;
             text-decoration: none;
           }
@@ -68,10 +70,10 @@
 
     .close {
       @include icon('\f00d');
-      @include vendor('transition', 'color #{_duration(transition)} ease-in-out');
+      @include vendor('transition', 'color #{duration(transition)} ease-in-out');
       -webkit-tap-highlight-color: rgba(0,0,0,0);
       border: 0;
-      color: _palette(accent2, fg-light);
+      color: palette(accent2, fg-light);
       cursor: pointer;
       display: none;
       height: 3.25em;
@@ -89,7 +91,7 @@
       }
 
       &:hover {
-        color: _palette(accent2, fg-bold);
+        color: palette(accent2, fg-bold);
       }
 
       @include breakpoint(small) {

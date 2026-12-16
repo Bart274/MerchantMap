@@ -1,5 +1,6 @@
+@use "libs/merchant-theme" as *;
 // Merchant game theme for the map page: dark panels with gold accents, parchment popups, metal buttons.
-// Imported last by main.scss, so it overrides the template rules above it.
+// Loaded last by main.scss, so it overrides the template rules above it.
 
 body, input, select, textarea {
   font-family: $m-font-text;

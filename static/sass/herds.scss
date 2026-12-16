@@ -1,7 +1,5 @@
-@import 'libs/vars';
-@import 'libs/functions';
-@import 'libs/mixins';
-@import 'libs/skel';
+@use "sass:meta";
+@use "libs" as *;
 @import url(https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css);
 
 @include skel-breakpoints((
@@ -12,8 +10,8 @@
   xsmall: '(max-width: 480px)'
 ));
 
-@import 'layout/herd';
-@import 'layout/herd-details';
+@include meta.load-css('layout/herd');
+@include meta.load-css('layout/herd-details');
 
 button {
     background-color: #4CAF50; /* Green */
@@ -135,5 +133,4 @@ html, body {
 }
 
 // Merchant game theme, last so it overrides the rules above.
-@import 'libs/merchant-theme';
-@import 'merchant-list';
+@include meta.load-css('merchant-list');

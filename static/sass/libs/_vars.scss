@@ -1,3 +1,4 @@
+@use "sass:color";
 // Misc.
   $misc: (
     z-index-base:   10000
@@ -39,9 +40,9 @@
 
     accent1: (
       bg:       #d8b04a,
-      fg:       mix(#d8b04a, #ffffff, 25%),
+      fg:       color.mix(#d8b04a, #ffffff, 25%),
       fg-bold:    #1c1713,
-      fg-light:   mix(#d8b04a, #ffffff, 40%),
+      fg-light:   color.mix(#d8b04a, #ffffff, 40%),
       border:     rgba(255,255,255,0.25),
       border-bg:    rgba(255,255,255,0.075),
       border2:    rgba(255,255,255,0.5),
@@ -50,9 +51,9 @@
 
     accent2: (
       bg:       #5a5a5a,
-      fg:       mix(#5a5a5a, #ffffff, 25%),
+      fg:       color.mix(#5a5a5a, #ffffff, 25%),
       fg-bold:    #ffffff,
-      fg-light:   mix(#5a5a5a, #ffffff, 40%),
+      fg-light:   color.mix(#5a5a5a, #ffffff, 40%),
       border:     rgba(255,255,255,0.15),
       border-bg:    rgba(255,255,255,0.075),
       border2:    rgba(255,255,255,0.5),

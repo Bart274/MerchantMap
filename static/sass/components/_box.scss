@@ -1,9 +1,10 @@
+@use "../libs" as *;
 /* Box */
 
   .box {
-    border-radius: _size(border-radius);
-    border: solid _size(border-width) _palette(border);
-    margin-bottom: _size(element-margin);
+    border-radius: size(border-radius);
+    border: solid size(border-width) palette(border);
+    margin-bottom: size(element-margin);
     padding: 1.5em;
 
     > :last-child,

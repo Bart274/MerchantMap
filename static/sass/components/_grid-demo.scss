@@ -1,17 +1,19 @@
+@use "sass:color";
+@use "../libs" as *;
 /* Grid Demo */
 
   .grid-demo {
     display: block;
-    margin: 0 0 _size(element-margin) 0;
+    margin: 0 0 size(element-margin) 0;
 
     span {
-      background: lighten(_palette(accent1, bg), 30);
-      border-radius: _size(border-radius);
+      background: color.adjust(palette(accent1, bg), $lightness: 30%);
+      border-radius: size(border-radius);
       color: rgba(0,0,0,0.25);
       display: block;
-      font-weight: _font(weight-bold);
-      height: _size(element-height);
-      line-height: _size(element-height);
+      font-weight: font(weight-bold);
+      height: size(element-height);
+      line-height: size(element-height);
       text-align: center;
     }
   }

@@ -1,7 +1,5 @@
-@import 'libs/vars';
-@import 'libs/functions';
-@import 'libs/mixins';
-@import 'libs/skel';
+@use "sass:meta";
+@use "libs" as *;
 @import url(https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css);
 @import url(https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.3/css/select2.min.css);
 
@@ -29,35 +27,34 @@
 
 // Base.
 
-@import 'base/page';
-@import 'base/typography';
+@include meta.load-css('base/page');
+@include meta.load-css('base/typography');
 
 // Component.
 
-@import 'components/section';
-@import 'components/form';
-@import 'components/box';
-@import 'components/icon';
-@import 'components/image';
-@import 'components/list';
-@import 'components/table';
-@import 'components/button';
-@import 'components/grid-demo';
+@include meta.load-css('components/section');
+@include meta.load-css('components/form');
+@include meta.load-css('components/box');
+@include meta.load-css('components/icon');
+@include meta.load-css('components/image');
+@include meta.load-css('components/list');
+@include meta.load-css('components/table');
+@include meta.load-css('components/button');
+@include meta.load-css('components/grid-demo');
 
 // Layout.
 
-@import 'layout/header';
-@import 'layout/nav';
-@import 'layout/banner';
-@import 'layout/main';
-@import 'layout/footer';
-@import 'layout/account-details';
-@import 'layout/account';
-@import 'layout/location-details';
-@import 'layout/location';
+@include meta.load-css('layout/header');
+@include meta.load-css('layout/nav');
+@include meta.load-css('layout/banner');
+@include meta.load-css('layout/main');
+@include meta.load-css('layout/footer');
+@include meta.load-css('layout/account-details');
+@include meta.load-css('layout/account');
+@include meta.load-css('layout/location-details');
+@include meta.load-css('layout/location');
 
-@import 'move-bar-sprite.scss';
+@include meta.load-css('move-bar-sprite.scss');
 
 // Merchant game theme, last so it overrides the rules above.
-@import 'libs/merchant-theme';
-@import 'merchant-map';
+@include meta.load-css('merchant-map');

@@ -1,3 +1,5 @@
+@use "sass:color";
+@use "../libs" as *;
 /* Header */
 
   body {
@@ -5,8 +7,8 @@
   }
 
   #header {
-    background: darken(_palette(accent2, bg), 12);
-    color: _palette(accent2, fg);
+    background: color.adjust(palette(accent2, bg), $lightness: -12%);
+    color: palette(accent2, fg);
     cursor: default;
     height: 3.50em;
     left: 0;
@@ -15,11 +17,11 @@
     text-align: left;
     top: 0;
     width: 100%;
-    z-index: _misc(z-index-base) + 1;
+    z-index: misc(z-index-base) + 1;
     @include noSelect();
 
     > h1 {
-      color: _palette(accent2, fg-bold);
+      color: palette(accent2, fg-bold);
       display: inline-block;
       height: inherit;
       line-height: inherit;
@@ -32,7 +34,7 @@
     }
 
     > a {
-      @include vendor('transition', 'color #{_duration(transition)} ease-in-out');
+      @include vendor('transition', 'color #{duration(transition)} ease-in-out');
       display: inline-block;
       padding: 0 0.75em;
       color: inherit;
@@ -40,7 +42,7 @@
       font-weight: 700;
 
       &:hover {
-        color: _palette(accent2, fg-bold);
+        color: palette(accent2, fg-bold);
       }
 
       &[href="#nav"] {
@@ -53,7 +55,7 @@
       }
 
       & + a[href="#nav"]:last-child {
-        border-left: solid 1px _palette(accent2, border);
+        border-left: solid 1px palette(accent2, border);
         padding-left: 1.25em;
         margin-left: 0.5em;
       }
@@ -68,7 +70,7 @@
       }
 
       & + a[href="#find"]:last-child {
-        border-left: solid 1px _palette(accent2, border);
+        border-left: solid 1px palette(accent2, border);
         padding-left: 1.25em;
         margin-left: 0.5em;
       }
@@ -83,7 +85,7 @@
       }
 
       & + a[href="#stats"]:last-child {
-        border-left: solid 1px _palette(accent2, border);
+        border-left: solid 1px palette(accent2, border);
         padding-left: 1.25em;
         margin-left: 0.5em;
       }
@@ -132,7 +134,7 @@
     padding-right: 0.5em;
 
     a {
-      @include vendor('transition', 'color #{_duration(transition)} ease-in-out');
+      @include vendor('transition', 'color #{duration(transition)} ease-in-out');
       display: inline-block;
       padding: 0 0.75em;
       color: inherit;
@@ -140,7 +142,7 @@
       font-weight: 700;
 
       &:hover {
-        color: _palette(accent2, fg-bold);
+        color: palette(accent2, fg-bold);
       }
 
       i,

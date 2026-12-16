@@ -1,5 +1,6 @@
+@use "libs/merchant-theme" as *;
 // Merchant game theme for the list pages (herds, ruines, settlements, premium and last scanned locations).
-// Imported last by each list page stylesheet, after libs/merchant-theme, so it overrides their defaults.
+// Loaded last by each list page stylesheet, with libs/merchant-theme, so it overrides their defaults.
 
 html, body {
   background: radial-gradient(ellipse at top, $m-bg-secondary 0%, $m-bg 60%) fixed;

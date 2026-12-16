@@ -1,7 +1,9 @@
+@use "sass:color";
+@use "../libs" as *;
 /* Form */
 
   form {
-    margin: 0 0 _size(element-margin) 0;
+    margin: 0 0 size(element-margin) 0;
   }
 
   input[type="text"],
@@ -10,10 +12,10 @@
   input[type="tel"],
   textarea {
     @include vendor('appearance', 'none');
-    background: _palette(border-bg);
-    border-radius: _size(border-radius);
+    background: palette(border-bg);
+    border-radius: size(border-radius);
     border: none;
-    border: solid _size(border-width) _palette(border);
+    border: solid size(border-width) palette(border);
     color: inherit;
     display: block;
     outline: 0;
@@ -26,15 +28,15 @@
     }
 
     &:focus {
-      border-color: _palette(accent1, bg);
-      box-shadow: 0 0 0 _size(border-width) _palette(accent1, bg);
+      border-color: palette(accent1, bg);
+      box-shadow: 0 0 0 size(border-width) palette(accent1, bg);
     }
   }
 
   input[type="text"],
   input[type="password"],
   input[type="email"] {
-    height: _size(element-height);
+    height: size(element-height);
   }
 
   textarea {
@@ -42,27 +44,27 @@
   }
 
   ::-webkit-input-placeholder {
-    color: _palette(fg-light) !important;
+    color: palette(fg-light) !important;
     opacity: 1.0;
   }
 
   :-moz-placeholder {
-    color: _palette(fg-light) !important;
+    color: palette(fg-light) !important;
     opacity: 1.0;
   }
 
   ::-moz-placeholder {
-    color: _palette(fg-light) !important;
+    color: palette(fg-light) !important;
     opacity: 1.0;
   }
 
   :-ms-input-placeholder {
-    color: _palette(fg-light) !important;
+    color: palette(fg-light) !important;
     opacity: 1.0;
   }
 
   .formerize-placeholder {
-    color: _palette(fg-light) !important;
+    color: palette(fg-light) !important;
     opacity: 1.0;
   }
 
@@ -155,7 +157,7 @@
 }
 
 .select2-container--default.select2-container--focus .select2-selection--multiple {
-  border: 1px solid darken(_palette(accent2, bg), 12);
+  border: 1px solid color.adjust(palette(accent2, bg), $lightness: -12%);
 }
 
 .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
