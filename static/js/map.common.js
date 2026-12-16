@@ -180,6 +180,10 @@ var StoreOptions = {
         default: false,
         type: StoreTypes.Boolean
     },
+    'followPlayerLocation': {
+        default: false,
+        type: StoreTypes.Boolean
+    },
     'followMyLocationPosition': {
         default: [],
         type: StoreTypes.JSON

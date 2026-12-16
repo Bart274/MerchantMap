@@ -690,6 +690,7 @@ function createServiceWorkerReceiver() {
 }
 
 function initMap() { // eslint-disable-line no-unused-vars
+    applyHoldParameter()
     var initialLat = Number(getParameterByName('lat')) || centerLat
     var initialLng = Number(getParameterByName('lon')) || centerLng
     var initialZoom = Number(getParameterByName('zoom')) || Store.get('zoomLevel')
@@ -816,6 +817,10 @@ function initMap() { // eslint-disable-line no-unused-vars
     createMyLocationButton()
     initSidebar()
 
+    if (Store.get('followMyLocation') && !keepUrlCoordinates()) {
+        startFollowingMyLocation()
+    }
+
     if (Push._agents.chrome.isSupported()) {
         createServiceWorkerReceiver()
     }
@@ -856,6 +861,7 @@ function initSidebar() {
     $('#lock-marker-switch').prop('checked', Store.get('lockMarker'))
     $('#start-at-user-location-switch').prop('checked', Store.get('startAtUserLocation'))
     $('#follow-my-location-switch').prop('checked', Store.get('followMyLocation'))
+    $('#follow-player-location-switch').prop('checked', Store.get('followPlayerLocation'))
     $('#map-service-provider').val(Store.get('mapServiceProvider'))
     $('#scanned-switch').prop('checked', Store.get('showScanned'))
 }
@@ -1050,13 +1056,74 @@ function setMarkerLabel(marker, buildLabel) {
     }
 }
 
-// Keep the map centered on the account of the playerid parameter, unless the hold parameter is set.
-function centerOnFollowedAccount(item) {
-    let playeridparam = getParameterByName('playerid')
+// The old hold parameter becomes the 'Follow player location' setting, its inverse: hold=false follows the player,
+// any other hold does not. Then it leaves the URL.
+function applyHoldParameter() {
     let holdlocationparam = getParameterByName('hold')
-    if (playeridparam == null || holdlocationparam != null || playeridparam != item['uuid']) {
+    if (holdlocationparam == null) {
         return
     }
+    Store.set('followPlayerLocation', ['false', '0'].includes(holdlocationparam.toLowerCase()))
+    let url = new URL(window.location.href)
+    url.searchParams.delete('hold')
+    window.history.replaceState(window.history.state, '', url)
+}
+
+// Whether the map was centered on the account of the playerid parameter already.
+var centeredOnPlayer = false
+// Set when 'Follow me' or 'Follow player location' is switched on, which also leaves the lat and lon of the URL.
+var followSwitchedOn = false
+// The watch on the location of this device while 'Follow me' is on.
+var myLocationWatchId = null
+
+// With lat and lon in the URL the map stays on those coordinates, until a follow switch is turned on.
+function keepUrlCoordinates() {
+    return !followSwitchedOn && getParameterByName('lat') != null && getParameterByName('lon') != null
+}
+
+// 'Follow me': center the map on the location of this device, and keep it there while the device moves.
+function startFollowingMyLocation() {
+    if (!navigator.geolocation || myLocationWatchId !== null) {
+        return
+    }
+    myLocationWatchId = navigator.geolocation.watchPosition(function (position) {
+        if (Store.get('followMyLocation') && !keepUrlCoordinates()) {
+            centerMap(position.coords.latitude, position.coords.longitude, null)
+        }
+    }, function (error) {
+        console.log('Could not get the location of this device: ' + error.message)
+    }, {enableHighAccuracy: true, maximumAge: 10000})
+}
+
+function stopFollowingMyLocation() {
+    if (myLocationWatchId !== null) {
+        navigator.geolocation.clearWatch(myLocationWatchId)
+        myLocationWatchId = null
+    }
+}
+
+// Center the map on the account of the playerid parameter when the map opens, then keep it there while
+// 'Follow player location' is on. With lat and lon in the URL, the map stays on those coordinates instead, with
+// 'Follow me' on, the map follows this device instead, and with 'Start map at my position' on, the map opens on this
+// device instead of the player.
+function centerOnFollowedAccount(item) {
+    let playeridparam = getParameterByName('playerid')
+    if (playeridparam == null || playeridparam != item['uuid'] || keepUrlCoordinates()) {
+        return
+    }
+    if (Store.get('followMyLocation')) {
+        // Turning 'Follow me' off later leaves the map where it is.
+        centeredOnPlayer = true
+        return
+    }
+    if (!centeredOnPlayer && Store.get('startAtUserLocation')) {
+        centeredOnPlayer = true
+        return
+    }
+    if (centeredOnPlayer && !Store.get('followPlayerLocation')) {
+        return
+    }
+    centeredOnPlayer = true
 
     let currentMapCenter = getMapCenter()
     if (item['latitude'].toFixed(5) != currentMapCenter['lat'].toFixed(5) ||
@@ -1701,6 +1768,10 @@ function centerMapOnLocation() {
             })
             clearInterval(animationInterval)
             currentLocation.style.backgroundPosition = '-144px 0px'
+        }, function (error) {
+            console.log('Could not get the location of this device: ' + error.message)
+            clearInterval(animationInterval)
+            currentLocation.style.backgroundPosition = '0px 0px'
         })
     } else {
         clearInterval(animationInterval)
@@ -1740,7 +1811,7 @@ function i8ln(word) {
 }
 
 function updateGeoLocation() {
-    if (navigator.geolocation && (Store.get('geoLocate') || Store.get('followMyLocation'))) {
+    if (navigator.geolocation && Store.get('geoLocate')) {
         navigator.geolocation.getCurrentPosition(function (position) {
             var lat = position.coords.latitude
             var lng = position.coords.longitude
@@ -2166,12 +2237,31 @@ $(function () {
         Store.set('startAtUserLocation', this.checked)
     })
 
+    // The map follows this device or the player, not both: each follow switch turns the other one off.
     $('#follow-my-location-switch').change(function () {
         if (!navigator.geolocation) {
             this.checked = false
-        } else {
-            Store.set('followMyLocation', this.checked)
+            return
         }
+        Store.set('followMyLocation', this.checked)
+        if (this.checked) {
+            followSwitchedOn = true
+            Store.set('followPlayerLocation', false)
+            $('#follow-player-location-switch').prop('checked', false)
+            startFollowingMyLocation()
+        } else {
+            stopFollowingMyLocation()
+        }
+    })
 
+    $('#follow-player-location-switch').change(function () {
+        Store.set('followPlayerLocation', this.checked)
+        if (this.checked) {
+            followSwitchedOn = true
+            Store.set('followMyLocation', false)
+            $('#follow-my-location-switch').prop('checked', false)
+            stopFollowingMyLocation()
+            centerOnFollowedAccounts()
+        }
     })
 })

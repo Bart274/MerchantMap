@@ -98,13 +98,25 @@ function showSettlements(data) {
                 </td><td> \
                     " + distance_str + " \
                 </td><td> \
-                    " + val['latitude'] + "," + val['longitude'] + " <a target=\"_blank\" href=\"./?lat="+val['latitude']+"&lon="+val['longitude']+"\">View on Map</a> \
+                    " + val['latitude'] + "," + val['longitude'] + " <a target=\"_blank\" href=\""+mapLink(val['latitude'], val['longitude'])+"\">View on Map</a> \
                 </td>"
       }).appendTo( "tbody" );
     });
     applyFilter();
   }
   $("#loader_placeholder").hide();
+}
+
+// Link to the map centered on the coordinates, with the playerid of this page.
+function mapLink(lat, lng) {
+    var params = new URLSearchParams()
+    var playerid = getParameterByName('playerid')
+    if (playerid) {
+        params.set('playerid', playerid)
+    }
+    params.set('lat', lat)
+    params.set('lon', lng)
+    return './?' + params.toString()
 }
 
 function getParameterByName(name, url) {
