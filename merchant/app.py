@@ -134,6 +134,8 @@ class MerchantApp(Flask):
 
         self.route("/settlements", methods=["GET"])(self.settlementview)
         self.route("/raw_settlements", methods=["POST"])(self.raw_settlements)
+        self.route("/claimable", methods=["GET"])(self.claimableview)
+        self.route("/raw_claimable", methods=["POST"])(self.raw_claimable)
 
         self.route("/herds", methods=["GET"])(self.herdview)
         self.route("/raw_herds", methods=["POST"])(self.raw_herds)
@@ -148,6 +150,7 @@ class MerchantApp(Flask):
         if not args.map_only:
             self.route("/rankings_refresh", methods=["POST"])(self.rankings_refresh)
             self.route("/rankings_track", methods=["POST"])(self.rankings_track)
+            self.route("/settlement_base_commodity", methods=["POST"])(self.settlement_base_commodity)
         # When the areas were last fetched from the public API: the button cannot fetch them again within a minute.
         self.ranking_areas_fetched = None
 
@@ -321,6 +324,7 @@ class MerchantApp(Flask):
                 locations[location_id] = location_data
                 visited = False
 
+            # Only the columns of the game data: base_commodity_id is chosen by the user and the upsert keeps it.
             settlement_data = {
                 "uuid": uuid,
                 "location_id": location_id,
@@ -715,6 +719,31 @@ class MerchantApp(Flask):
             editable=not args.map_only,
         )
 
+    def claimableview(self):
+        """The claimable locations page, opened from the settlements page, with the account of the playerid."""
+        self.heartbeat[0] = now()
+        args = get_args()
+        if args.on_demand_timeout > 0:
+            self.control_flags["on_demand"].clear()
+
+        account = Account.find(_int_or_none(request.args.get("playerid")))
+
+        return render_template(
+            "claimable.html",
+            gmaps_key=args.gmaps_key,
+            lang="en",
+            mapname=args.mapname,
+            account_name=account["username"] if account else None,
+        )
+
+    def raw_claimable(self):
+        """The nearest locations to the castle of the playerid it can settle, for each gatherable commodity."""
+        self.heartbeat[0] = now()
+        player_id = _int_or_none(request.form.get("playerid")) or _int_or_none(request.args.get("playerid"))
+        result = Location.get_claimable(player_id) if player_id else None
+        log.info("Found the claimable locations of player %s: %s" % (player_id, result is not None))
+        return jsonify({"timestamp": datetime.now(UTC).replace(tzinfo=None), "player_id": player_id, **(result or {})})
+
     def rankingsview(self):
         return self._ranking_page("rankings.html")
 
@@ -987,7 +1016,22 @@ class MerchantApp(Flask):
         for udid, settlement in settlement_dict.items():
             d["settlements"].append(settlement)
 
+        # The commodities a base commodity can be chosen from, and whether the page may change them.
+        d["base_commodities"] = LandTypeCommodity.get_gatherable_commodities() if settlement_dict else []
+        d["editable"] = not args.map_only
+
         return jsonify(d)
+
+    def settlement_base_commodity(self):
+        """Set or clear the base commodity of a settlement of the playerid, chosen on the settlements page."""
+        player_id = _int_or_none(request.form.get("playerid"))
+        uuid = _int_or_none(request.form.get("uuid"))
+        commodity_id = _int_or_none(request.form.get("commodity_id"))
+        if not player_id or not uuid:
+            return jsonify({"error": "A playerid and a settlement are needed."}), 400
+        if not Settlement.set_base_commodity(uuid, player_id, commodity_id):
+            return jsonify({"error": f"Unknown settlement {uuid} of player {player_id} or commodity {commodity_id}."}), 404
+        return jsonify({"uuid": uuid, "base_commodity_id": commodity_id})
 
     def raw_herds(self):
         # log.info("Raw herd request received")

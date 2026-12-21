@@ -36,6 +36,9 @@
     <body class="settlementsPage">
         {% with active_page='settlements' %}{% include '_page_header.html' %}{% endwith %}
         <div align="center">
+            {%- if request.args.get('playerid') %}
+            <div class="claimable-link"><a href="claimable?playerid={{ request.args.get('playerid')|urlencode }}" title="The nearest locations to the castle you can settle, for each commodity">Claimable locations near the castle</a></div>
+            {%- endif %}
             <span id="resultcount">0 Settlements found.</span>
             <div id="loader_placeholder">
                 <div class="loader"></div>
@@ -46,6 +49,7 @@
             <thead>
                 <tr class="header">
                     <th>Settlement Name</th>
+                    <th>Base Commodity</th>
                     <th>Population</th>
                     <th>Financial</th>
                     <th>Culture</th>

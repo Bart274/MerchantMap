@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+
+        <title>{{mapname}} - Claimable locations</title>
+
+        <link rel="icon" href="{{ url_for('static', filename='images/appicons/settlements_favicon.png').lstrip('/') }}" type="image/png">
+        <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/appicons/settlements_favicon.png').lstrip('/') }}">
+        <link rel="stylesheet" href="{{ url_for('static', filename='dist/css/claimable.min.css').lstrip('/') }}">
+
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black">
+        <meta name="apple-mobile-web-app-title" content="{{mapname}} Claimable locations">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="theme-color" content="#3b3b3b">
+    </head>
+    <body class="claimablePage">
+        {#- Not one of the page links of the header: opened from the settlements page. -#}
+        {% with active_page='claimable' %}{% include '_page_header.html' %}{% endwith %}
+        <div align="center">
+            <div id="claimable-filters">
+                <button type="button" id="hide-owned" title="Hide the commodities set as the base commodity of one of your settlements on the settlements page">Hide owned commodities</button>
+            </div>
+            <span id="resultcount"></span>
+            <div id="loader_placeholder">
+                <div class="loader"></div>
+            </div>
+        </div>
+
+        <table id="myTable">
+            <thead>
+                <tr class="header">
+                    <th>Location</th>
+                    <th>Base Yield</th>
+                    <th class="castle-column">Distance to Castle</th>
+                    <th>Distance to You</th>
+                    <th>Last Scanned</th>
+                    <th>Coordinates</th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+
+        <!-- Load JS libs before custom scripts. -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment.min.js"></script>
+        <script src="{{ url_for('static', filename='dist/js/claimable.min.js').lstrip('/') }}"></script>
+    </body>
+</html>

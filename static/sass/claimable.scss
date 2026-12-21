@@ -1,0 +1,90 @@
+@use "sass:meta";
+@use "libs/merchant-theme" as *;
+.sprite {
+  height: 48px;
+  width: 48px;
+  vertical-align: middle;
+}
+
+table, th, td {
+  border: 1px solid black;
+}
+
+#myTable {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 16px;
+}
+
+#myTable th, #myTable td {
+  text-align: left;
+  padding: 8px 12px;
+}
+
+.loader {
+  border: 16px solid #f3f3f3;
+  border-top: 16px solid #3498db;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+// Merchant game theme, last so it overrides the rules above.
+@include meta.load-css('merchant-list');
+
+#claimable-filters {
+  margin: 12px 0 4px;
+
+  button {
+    @include m-button;
+    border-bottom-width: 4px;
+    margin: 0 4px;
+    padding: 10px 16px;
+
+    &.active {
+      border-bottom-color: $m-gold;
+      color: $m-gold;
+    }
+  }
+}
+
+#myTable {
+  .owned-mark {
+    @include m-status($m-green);
+    font-size: 14px;
+    margin-left: 8px;
+  }
+
+  // The commodity heading the rows of its claimable locations.
+  .commodity-row th {
+    color: $m-gold;
+    font-size: 18px;
+  }
+
+  .commodity-type {
+    color: $m-text-secondary;
+    font-size: 14px;
+  }
+
+  .empty td {
+    color: $m-text-secondary;
+    font-style: italic;
+  }
+}
+
+// Without a known castle the locations are searched around the player: no distance to the castle.
+.no-castle .castle-column {
+  display: none;
+}

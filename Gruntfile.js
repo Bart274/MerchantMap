@@ -23,6 +23,7 @@ module.exports = function (grunt) {
                 files: {
                     'static/dist/css/app.built.css': 'static/sass/main.scss',
                     'static/dist/css/settlements.built.css': 'static/sass/settlements.scss',
+                    'static/dist/css/claimable.built.css': 'static/sass/claimable.scss',
                     'static/dist/css/rankings.built.css': 'static/sass/rankings.scss',
                     'static/dist/css/leaderboard.built.css': 'static/sass/leaderboard.scss',
                     'static/dist/css/herds.built.css': 'static/sass/herds.scss',
@@ -44,6 +45,7 @@ module.exports = function (grunt) {
                     'static/dist/js/map.built.js': 'static/js/map.js',
                     'static/dist/js/map.common.built.js': 'static/js/map.common.js',
                     'static/dist/js/settlements.built.js': 'static/js/settlements.js',
+                    'static/dist/js/claimable.built.js': 'static/js/claimable.js',
                     'static/dist/js/rankings.built.js': 'static/js/rankings.js',
                     'static/dist/js/leaderboard.built.js': 'static/js/leaderboard.js',
                     'static/dist/js/herds.built.js': 'static/js/herds.js',
@@ -70,6 +72,7 @@ module.exports = function (grunt) {
                     'static/dist/js/map.min.js': 'static/dist/js/map.built.js',
                     'static/dist/js/map.common.min.js': 'static/dist/js/map.common.built.js',
                     'static/dist/js/settlements.min.js': 'static/dist/js/settlements.built.js',
+                    'static/dist/js/claimable.min.js': 'static/dist/js/claimable.built.js',
                     'static/dist/js/rankings.min.js': 'static/dist/js/rankings.built.js',
                     'static/dist/js/leaderboard.min.js': 'static/dist/js/leaderboard.built.js',
                     'static/dist/js/herds.min.js': 'static/dist/js/herds.built.js',
@@ -130,6 +133,7 @@ module.exports = function (grunt) {
                 files: {
                     'static/dist/css/app.min.css': 'static/dist/css/app.built.css',
                     'static/dist/css/settlements.min.css': 'static/dist/css/settlements.built.css',
+                    'static/dist/css/claimable.min.css': 'static/dist/css/claimable.built.css',
                     'static/dist/css/rankings.min.css': 'static/dist/css/rankings.built.css',
                     'static/dist/css/leaderboard.min.css': 'static/dist/css/leaderboard.built.css',
                     'static/dist/css/herds.min.css': 'static/dist/css/herds.built.css',

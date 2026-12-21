@@ -307,3 +307,9 @@ table, th, td {
     @include m-status($m-text-tan, 0.08);
   }
 }
+
+// The link of the settlements page to the claimable locations page, which is not in the header.
+.claimable-link {
+  font-size: 18px;
+  margin: 12px 0 4px;
+}

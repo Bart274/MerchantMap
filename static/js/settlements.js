@@ -4,7 +4,74 @@ var rawDataIsLoading = false
 var minUpdateDelay = 30000 // Minimum delay between updates (in ms).
 var lastRawUpdateTime = new Date()
 
+function escapeHtml(text) {
+    return $('<div/>').text(text == null ? '' : String(text)).html()
+}
+
+// The base commodity of a settlement: a select of the commodities gathered on its land type (all of them when none
+// is known for it) when the page may change it, else its name.
+function baseCommodityHtml(data, settlement) {
+    var commodities = data['base_commodities'] || []
+    var current = settlement['base_commodity_id']
+    var chosen = commodities.filter(function (commodity) {
+        return commodity['id'] === current
+    })[0]
+    if (!data['editable']) {
+        return chosen ? escapeHtml(chosen['name']) : '-'
+    }
+    var options = commodities.filter(function (commodity) {
+        return commodity['land_type_ids'].indexOf(settlement['land_type_id']) !== -1 || commodity['id'] === current
+    })
+    if (!options.length) {
+        options = commodities
+    }
+    var groups = {}
+    var order = []
+    options.forEach(function (commodity) {
+        var type = commodity['type_name'] || 'Other'
+        if (!groups[type]) {
+            groups[type] = []
+            order.push(type)
+        }
+        groups[type].push('<option value="' + commodity['id'] + '"' + (commodity['id'] === current ? ' selected' : '') +
+            '>' + escapeHtml(commodity['name']) + '</option>')
+    })
+    return '<select class="base-commodity" data-uuid="' + settlement['uuid'] + '" data-current="' + (current || '') +
+        '"><option value="">-</option>' + order.map(function (type) {
+        return '<optgroup label="' + escapeHtml(type) + '">' + groups[type].join('') + '</optgroup>'
+    }).join('') + '</select>'
+}
+
+// Store the base commodity chosen for a settlement; the select goes back to the previous one when it fails.
+function saveBaseCommodity(select) {
+    var $select = $(select)
+    $select.prop('disabled', true)
+    $.ajax({
+        url: 'settlement_base_commodity',
+        type: 'post',
+        data: {
+            'playerid': getParameterByName('playerid'),
+            'uuid': $select.data('uuid'),
+            'commodity_id': $select.val()
+        },
+        dataType: 'json'
+    }).done(function () {
+        $select.data('current', $select.val())
+    }).fail(function (xhr) {
+        var error = xhr.responseJSON && xhr.responseJSON['error']
+        window.alert('The base commodity was not saved' + (error ? ': ' + error : '.'))
+        $select.val(String($select.data('current')))
+    }).always(function () {
+        $select.prop('disabled', false)
+    })
+}
+
 function showSettlements(data) {
+    if ($('select.base-commodity:focus').length) {
+        // A base commodity is being chosen: the table is refreshed next time.
+        $('#loader_placeholder').hide()
+        return
+    }
   $('#myTable tbody > tr').remove();
   console.log("fetch settlements");
   if (data != null){
@@ -81,6 +148,7 @@ function showSettlements(data) {
       $( "<tr/>", {
         "class": class_string,
         html: "<td>" + imgSrcHtml + " " + name + " \
+                </td><td class='base-commodity-cell'>" + baseCommodityHtml(data, val) + " \
                 </td><td class='" + populationClass + "'> \
                     " + populationStr + " \
                 </td><td class='" + financialClass + "'> \
@@ -179,6 +247,9 @@ function updateSettlements() {
  * Document ready
  */
 $(document).ready(function () {
+    $(document).on('change', 'select.base-commodity', function () {
+        saveBaseCommodity(this)
+    })
   loadRawData().done(function (result) {
     showSettlements(result)
     window.setTimeout(updateSettlements, minUpdateDelay)

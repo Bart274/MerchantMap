@@ -50,9 +50,20 @@ def gc_paused(func):
     return wrapper
 
 
-db_schema_version = 7
+db_schema_version = 8
 
 LOCATION_OFFSET = 4
+
+# The settlement_type_id of a castle among the settlements of a realm.
+SETTLEMENT_TYPE_CASTLE = 27
+# The game refuses to settle a location when it is within this many degrees of one of the player's settlements on
+# both axes (canClaimLocation in the app). The grid has 0.001 degree cells: at least 2 cells must lie between them.
+CLAIM_MIN_DEGREES = 0.0025
+# The claimable locations shown for each commodity.
+CLAIMABLE_PER_COMMODITY = 3
+# Half the side, in degrees, of the boxes around the center searched for claimable locations: the next one is tried
+# while a commodity has fewer than CLAIMABLE_PER_COMMODITY locations.
+CLAIMABLE_SEARCH_DEGREES = (0.02, 0.05, 0.1, 0.2)
 
 # a = arid
 # c = cold
@@ -707,6 +718,169 @@ class Location(LatLongModel):
 
         return locations
 
+    @staticmethod
+    def _claimable_candidates(center_lat, center_lng, settlement_locations, land_type_ids, half_side):
+        """Return the unclaimed locations of land_type_ids within half_side degrees of the center on both axes that
+        the player can settle (see CLAIM_MIN_DEGREES), nearest first, with their distance in meters from the
+        center."""
+        with Location.database():
+            query = list(
+                Location.select(
+                    Location.uuid,
+                    Location.latitude,
+                    Location.longitude,
+                    Location.land_type_id,
+                    Location.land_type_name,
+                    Location.occupation_id,
+                    Location.last_scanned,
+                )
+                .where(
+                    (Location.occupation_id == 0)
+                    & Location.land_type_id.in_(list(land_type_ids))
+                    & (Location.latitude >= center_lat - half_side)
+                    & (Location.latitude <= center_lat + half_side)
+                    & (Location.longitude >= center_lng - half_side)
+                    & (Location.longitude <= center_lng + half_side)
+                )
+                .dicts()
+            )
+        candidates = []
+        for location in query:
+            if any(
+                abs(location["latitude"] - settled["latitude"]) <= CLAIM_MIN_DEGREES
+                and abs(location["longitude"] - settled["longitude"]) <= CLAIM_MIN_DEGREES
+                for settled in settlement_locations
+            ):
+                continue
+            location["latitude"], location["longitude"] = Location._coords_offset(location)
+            location["distance"] = distance_m(center_lat, center_lng, location["latitude"], location["longitude"])
+            candidates.append(location)
+        candidates.sort(key=lambda location: location["distance"])
+        return candidates
+
+    @staticmethod
+    def get_claimable(player_id):
+        """Return the CLAIMABLE_PER_COMMODITY nearest locations to the castle of the player that it can settle, for
+        each commodity gathered on a land type; None when the player is unknown.
+
+        A location is claimable when it is unclaimed (occupation 0) and not within CLAIM_MIN_DEGREES of one of the
+        player's settlements. Each carries the base yield of the commodity on its land type and its distance in meters
+        from the castle and from the player. A commodity is owned when it is the base commodity of one of the player's
+        settlements, as set on the settlements page. Without a known castle the locations nearest to the current position of
+        the player are searched instead: center is "castle" or "player", None when the position of the player is not
+        known either, and the locations then have no distance_castle.
+        """
+        account = Account.find(player_id)
+        if account is None:
+            return None
+        with Settlement.database():
+            settlements = list(
+                Settlement.select(
+                    Settlement.uuid,
+                    Settlement.name,
+                    Settlement.settlement_type_id,
+                    Settlement.location_id,
+                    Settlement.base_commodity_id,
+                )
+                .where(Settlement.player_id == account["uuid"])
+                .dicts()
+            )
+            settlement_locations = {
+                location["uuid"]: location
+                for location in Location.select(Location.uuid, Location.latitude, Location.longitude)
+                .where(Location.uuid << ([s["location_id"] for s in settlements] or [0]))
+                .dicts()
+            }
+        castle_settlement = next(
+            (
+                s
+                for s in settlements
+                if s["settlement_type_id"] == SETTLEMENT_TYPE_CASTLE and s["location_id"] in settlement_locations
+            ),
+            None,
+        )
+
+        owned = {s["base_commodity_id"] for s in settlements if s["base_commodity_id"]}
+
+        commodities = LandTypeCommodity.get_gatherable_commodities()
+        for commodity in commodities:
+            commodity["owned"] = commodity["id"] in owned
+            commodity["locations"] = []
+        result = {"castle": None, "center": None, "commodities": commodities, "search_km": None}
+        has_position = bool(account["latitude"] or account["longitude"])
+        if castle_settlement is not None:
+            castle_location = settlement_locations[castle_settlement["location_id"]]
+            center_lat, center_lng = Location._coords_offset(castle_location)
+            result["center"] = "castle"
+            result["castle"] = {
+                "name": castle_settlement["name"],
+                "latitude": center_lat,
+                "longitude": center_lng,
+                "distance_player": (
+                    distance_m(account["latitude"], account["longitude"], center_lat, center_lng)
+                    if has_position
+                    else None
+                ),
+            }
+        elif has_position:
+            center_lat, center_lng = account["latitude"], account["longitude"]
+            result["center"] = "player"
+        else:
+            return result
+
+        with LandTypeCommodity.database():
+            yields = {
+                (row["land_type_id"], row["commodity_id"]): row["yield_percentage"]
+                for row in LandTypeCommodity.select().dicts()
+            }
+        land_type_ids = {land_type_id for land_type_id, _commodity_id in yields}
+        if not land_type_ids:
+            return result
+
+        # The smallest box that gives every commodity its locations, or the largest one.
+        for half_side in CLAIMABLE_SEARCH_DEGREES:
+            candidates = Location._claimable_candidates(
+                center_lat, center_lng, list(settlement_locations.values()), land_type_ids, half_side
+            )
+            for commodity in commodities:
+                commodity["locations"] = [
+                    location for location in candidates if (location["land_type_id"], commodity["id"]) in yields
+                ][:CLAIMABLE_PER_COMMODITY]
+            if all(len(commodity["locations"]) == CLAIMABLE_PER_COMMODITY for commodity in commodities):
+                break
+        result["search_km"] = round(half_side * 111.32)
+
+        shown = {location["uuid"]: location for commodity in commodities for location in commodity["locations"]}
+        for location in shown.values():
+            if result["castle"]:
+                location["distance_castle"] = location["distance"]
+            location["distance_player"] = (
+                distance_m(account["latitude"], account["longitude"], location["latitude"], location["longitude"])
+                if has_position
+                else None
+            )
+            del location["distance"]
+            location["land_type_name"] = Location._result_to_land_type_name(location)
+            location["sprite"] = Location._result_to_sprite(location)
+            if args.china:
+                location["latitude"], location["longitude"] = transform_from_wgs_to_gcj(
+                    location["latitude"], location["longitude"]
+                )
+            location["latitude"] = round(location["latitude"], 5)
+            location["longitude"] = round(location["longitude"], 5)
+
+        # A location can be among the nearest of several commodities: each gets its own row with its base yield.
+        for commodity in commodities:
+            commodity["locations"] = [
+                dict(location, base_yield=yields[(location["land_type_id"], commodity["id"])])
+                for location in commodity["locations"]
+            ]
+        if args.china and result["castle"]:
+            result["castle"]["latitude"], result["castle"]["longitude"] = transform_from_wgs_to_gcj(
+                result["castle"]["latitude"], result["castle"]["longitude"]
+            )
+        return result
+
 
 # The fields of a location the map uses (markers, filters and labels).
 MAP_LOCATION_FIELDS = (
@@ -749,6 +923,25 @@ class Settlement(BaseModel):
     corruption_cost = IntegerField()
     last_scanned = DateTimeField(index=True)
     last_visited = DateTimeField(index=True, null=True)
+    # The commodity the settlement produces, chosen by the user on the settlements page. The game data does not carry
+    # it and its upserts only update the columns they send, so it is never overwritten by them.
+    base_commodity_id = IntegerField(null=True)
+
+    @staticmethod
+    def set_base_commodity(uuid, player_id, commodity_id):
+        """Set the base commodity of the settlement uuid of player_id to commodity_id, a commodity gathered on a land
+        type, or clear it when commodity_id is None. Return whether the settlement and the commodity were found."""
+        if commodity_id is not None:
+            with LandTypeCommodity.database():
+                if not LandTypeCommodity.select().where(LandTypeCommodity.commodity_id == commodity_id).exists():
+                    return False
+        with Settlement.database():
+            updated = (
+                Settlement.update(base_commodity_id=commodity_id)
+                .where((Settlement.uuid == uuid) & (Settlement.player_id == player_id))
+                .execute()
+            )
+        return updated > 0
 
     @staticmethod
     @gc_paused
@@ -788,6 +981,7 @@ class Settlement(BaseModel):
 
             b["sprite"] = Location._result_to_sprite(location)
             b["land_type_name"] = Location._result_to_land_type_name(location)
+            b["land_type_id"] = location["land_type_id"]
             b["district_id"] = location["district_id"]
 
             distance = distance_m(acc_lat, acc_lng, b["latitude"], b["longitude"])
@@ -1599,6 +1793,11 @@ def database_migrate(db, old_ver):
     if old_ver < 7:
         # The areas of the public API with their rankings.
         create_tables(db)
+
+    if old_ver < 8:
+        # The commodity a settlement produces, chosen by the user.
+        if "base_commodity_id" not in [column.name for column in db.get_columns("settlement")]:
+            migrate(migrator.add_column("settlement", "base_commodity_id", IntegerField(null=True)))
 
     log.info("Schema upgrade complete.")
     return True
