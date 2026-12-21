@@ -79,7 +79,7 @@ function commodityRows(data, commodity) {
         ' <span class="commodity-type">' + escapeHtml(commodity['type_name']) + '</span>' + owned + '</th></tr>']
     if (!commodity['locations'].length) {
         rows.push('<tr class="location-row empty" data-commodity="' + commodity['id'] + '"><td colspan="' + columns + '">' +
-            'No claimable location scanned within ' + data['search_km'] + ' km of ' +
+            'No claimable location scanned within ' + (commodity['search_km'] || data['search_km']) + ' km of ' +
             (data['castle'] ? 'the castle' : 'you') + '.</td></tr>')
     }
     commodity['locations'].forEach(function (location) {

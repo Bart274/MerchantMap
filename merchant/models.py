@@ -64,6 +64,11 @@ CLAIMABLE_PER_COMMODITY = 3
 # Half the side, in degrees, of the boxes around the center searched for claimable locations: the next one is tried
 # while a commodity has fewer than CLAIMABLE_PER_COMMODITY locations.
 CLAIMABLE_SEARCH_DEGREES = (0.02, 0.05, 0.1, 0.2)
+# The radii in km searched next, one after the other, only for the commodities still short of locations after the
+# largest box and only on their land types: the wider areas stay cheap to load.
+CLAIMABLE_EXTENDED_SEARCH_KM = (50, 100)
+# The km in one degree of latitude, and of longitude at the equator.
+KM_PER_DEGREE = 111.32
 
 # a = arid
 # c = cold
@@ -719,10 +724,14 @@ class Location(LatLongModel):
         return locations
 
     @staticmethod
-    def _claimable_candidates(center_lat, center_lng, settlement_locations, land_type_ids, half_side):
-        """Return the unclaimed locations of land_type_ids within half_side degrees of the center on both axes that
-        the player can settle (see CLAIM_MIN_DEGREES), nearest first, with their distance in meters from the
-        center."""
+    def _claimable_candidates(
+        center_lat, center_lng, settlement_locations, land_type_ids, half_side, half_side_lng=None
+    ):
+        """Return the unclaimed locations of land_type_ids within half_side degrees of the center in latitude and
+        half_side_lng (half_side by default) in longitude that the player can settle (see CLAIM_MIN_DEGREES), nearest
+        first, with their distance in meters from the center."""
+        if half_side_lng is None:
+            half_side_lng = half_side
         with Location.database():
             query = list(
                 Location.select(
@@ -739,8 +748,8 @@ class Location(LatLongModel):
                     & Location.land_type_id.in_(list(land_type_ids))
                     & (Location.latitude >= center_lat - half_side)
                     & (Location.latitude <= center_lat + half_side)
-                    & (Location.longitude >= center_lng - half_side)
-                    & (Location.longitude <= center_lng + half_side)
+                    & (Location.longitude >= center_lng - half_side_lng)
+                    & (Location.longitude <= center_lng + half_side_lng)
                 )
                 .dicts()
             )
@@ -848,7 +857,39 @@ class Location(LatLongModel):
                 ][:CLAIMABLE_PER_COMMODITY]
             if all(len(commodity["locations"]) == CLAIMABLE_PER_COMMODITY for commodity in commodities):
                 break
-        result["search_km"] = round(half_side * 111.32)
+        result["search_km"] = round(half_side * KM_PER_DEGREE)
+        for commodity in commodities:
+            commodity["search_km"] = result["search_km"]
+
+        # The commodities still short of locations are searched within wider radii, on their own land types only.
+        for radius_km in CLAIMABLE_EXTENDED_SEARCH_KM:
+            missing = [commodity for commodity in commodities if len(commodity["locations"]) < CLAIMABLE_PER_COMMODITY]
+            if not missing:
+                break
+            missing_ids = {commodity["id"] for commodity in missing}
+            missing_land_type_ids = {
+                land_type_id for land_type_id, commodity_id in yields if commodity_id in missing_ids
+            }
+            half_side = radius_km / KM_PER_DEGREE
+            half_side_lng = half_side / max(math.cos(math.radians(center_lat)), 0.01)
+            candidates = [
+                location
+                for location in Location._claimable_candidates(
+                    center_lat,
+                    center_lng,
+                    list(settlement_locations.values()),
+                    missing_land_type_ids,
+                    half_side,
+                    half_side_lng,
+                )
+                if location["distance"] <= radius_km * 1000
+            ]
+            for commodity in missing:
+                commodity["locations"] = [
+                    location for location in candidates if (location["land_type_id"], commodity["id"]) in yields
+                ][:CLAIMABLE_PER_COMMODITY]
+                commodity["search_km"] = radius_km
+            result["search_km"] = radius_km
 
         shown = {location["uuid"]: location for commodity in commodities for location in commodity["locations"]}
         for location in shown.values():
