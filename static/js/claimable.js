@@ -56,10 +56,27 @@ function mapLink(lat, lng) {
     return './?' + params.toString()
 }
 
+// The tag telling which search found the location for the commodity: near the castle, near the player or both.
+function nearTag(location) {
+    var near = location['near'] || []
+    var castle = near.indexOf('castle') !== -1
+    var player = near.indexOf('player') !== -1
+    if (castle && player) {
+        return ' <span class="near-tag near-both" title="Among the nearest to your castle and to you">Near both</span>'
+    }
+    if (castle) {
+        return ' <span class="near-tag near-castle" title="Among the nearest to your castle">Near castle</span>'
+    }
+    if (player) {
+        return ' <span class="near-tag near-player" title="Among the nearest to you">Near you</span>'
+    }
+    return ''
+}
+
 function locationRow(commodity, location) {
     var name = escapeHtml(location['land_type_name'] || 'Land type ' + location['land_type_id'])
     return '<tr class="location-row" data-commodity="' + commodity['id'] + '">' +
-        '<td><img src="' + escapeHtml(location['sprite']) + '" class="sprite" alt=""/> ' + name + '</td>' +
+        '<td><img src="' + escapeHtml(location['sprite']) + '" class="sprite" alt=""/> ' + name + nearTag(location) + '</td>' +
         '<td>' + formatAmount(location['base_yield']) + '</td>' +
         '<td class="castle-column">' + distanceText(location['distance_castle']) + '</td>' +
         '<td>' + distanceText(location['distance_player']) + '</td>' +
@@ -67,6 +84,14 @@ function locationRow(commodity, location) {
         '<td>' + location['latitude'] + ',' + location['longitude'] +
         ' <a target="_blank" href="' + mapLink(location['latitude'], location['longitude']) + '">View on Map</a></td>' +
         '</tr>'
+}
+
+// The km searched around each center for the commodity: "22 km of the castle and 50 km of you".
+function searchedText(data, commodity) {
+    var names = {'castle': 'the castle', 'player': 'you'}
+    return data['centers'].map(function (center) {
+        return commodity['search_km'][center] + ' km of ' + names[center]
+    }).join(' and ')
 }
 
 function commodityRows(data, commodity) {
@@ -79,8 +104,7 @@ function commodityRows(data, commodity) {
         ' <span class="commodity-type">' + escapeHtml(commodity['type_name']) + '</span>' + owned + '</th></tr>']
     if (!commodity['locations'].length) {
         rows.push('<tr class="location-row empty" data-commodity="' + commodity['id'] + '"><td colspan="' + columns + '">' +
-            'No claimable location scanned within ' + (commodity['search_km'] || data['search_km']) + ' km of ' +
-            (data['castle'] ? 'the castle' : 'you') + '.</td></tr>')
+            'No claimable location scanned within ' + searchedText(data, commodity) + '.</td></tr>')
     }
     commodity['locations'].forEach(function (location) {
         rows.push(locationRow(commodity, location))
@@ -116,15 +140,20 @@ function showClaimable(data) {
         return
     }
     $('body').toggleClass('no-castle', !data['castle'])
-    if (!data['center']) {
+    if (!data['centers'].length) {
         $('#resultcount').text('No castle known for this player and no position of the player either.')
         return
     }
     var castle = data['castle']
-    if (castle) {
+    if (castle && data['centers'].indexOf('player') !== -1) {
         $('#resultcount').html('The nearest claimable locations to ' +
-            escapeHtml(castle['name']) + ' Castle (' + distanceText(castle['distance_player']) + ' from you), ' +
-            'at least 2 tiles away from your settlements. ' +
+            escapeHtml(castle['name']) + ' Castle (' + distanceText(castle['distance_player']) + ' from you) ' +
+            'and to your current position, at least 2 tiles away from your settlements. ' +
+            '<a target="_blank" href="' + mapLink(castle['latitude'], castle['longitude']) + '">View the castle on the map</a>')
+    } else if (castle) {
+        $('#resultcount').html('The nearest claimable locations to ' +
+            escapeHtml(castle['name']) + ' Castle, at least 2 tiles away from your settlements (your position is not ' +
+            'known). ' +
             '<a target="_blank" href="' + mapLink(castle['latitude'], castle['longitude']) + '">View the castle on the map</a>')
     } else {
         $('#resultcount').text('No castle known for this player: the nearest claimable locations to your current ' +

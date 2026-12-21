@@ -61,6 +61,27 @@ html, body {
 }
 
 #myTable {
+  // Which search found the location: near the castle, near the player or both.
+  .near-tag {
+    border-radius: 4px;
+    font-size: 13px;
+    margin-left: 6px;
+    padding: 1px 6px;
+    white-space: nowrap;
+  }
+
+  .near-castle {
+    @include m-status($m-gold);
+  }
+
+  .near-player {
+    @include m-status($m-blue);
+  }
+
+  .near-both {
+    @include m-status($m-purple);
+  }
+
   .owned-mark {
     @include m-status($m-green);
     font-size: 14px;
