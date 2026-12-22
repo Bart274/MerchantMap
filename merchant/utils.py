@@ -138,7 +138,7 @@ def get_args():
     group.add_argument(
         "--static-data-app-version",
         help="App version sent to the game API, which refuses unsupported versions.",
-        default="3.11.3",
+        default="3.12.0",
     )
     group.add_argument("--static-data-app-platform", help="App platform sent to the game API.", default="android")
     group.add_argument(
