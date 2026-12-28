@@ -52,6 +52,9 @@
 #map-provider:                  # Which map renderer to serve: 'google' or 'leaflet' (free, no API key). (default='google')
 #admin-password:                # Password of the admin page at /admin (any user name). No password, no admin page.
 #map-security:                  # Security token for the map to accept incoming data, default empty to allow all senders
+#game-webhook-forward:          # Send the data received on /game_webhook on to other maps or tools: a url or a list of urls
+                                # e.g. [https://map.example.com/game_webhook, https://tool.example.com/hook|secret]
+                                # The secret after | is sent as X-Merchant-Passthrough-Secret (the map-security of that map).
 
 # Static data settings
 ######################

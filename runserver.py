@@ -267,6 +267,9 @@ def main():
         t.start()
 
     if not args.map_only:
+        if app is not None:
+            app.forwarder.start()
+
         # Database cleaner; really only need one ever.
         if args.db_cleanup:
             t = Thread(target=clean_db_loop, name="db-cleaner", args=(args,))

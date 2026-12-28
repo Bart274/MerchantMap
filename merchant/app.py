@@ -38,6 +38,7 @@ from .models import (
 )
 from .utils import get_args, now, dottedQuadToNum
 from .blacklist import fingerprints
+from .forwarder import FORWARDED_HEADER, Forwarder
 
 
 log = logging.getLogger(__name__)
@@ -126,6 +127,9 @@ class MerchantApp(Flask):
         self.blacklist = []
         self.blacklist_keys = []
 
+        # Started by runserver.py.
+        self.forwarder = Forwarder(args.game_webhook_forward)
+
         # Routes
         self.json = CustomJSONProvider(self)
         self.route("/", methods=["GET"])(self.fullmap)
@@ -203,6 +207,8 @@ class MerchantApp(Flask):
         data = request_json
 
         if data:
+            if request.method == "POST":
+                self.forwarder.forward(request.get_data(), request.headers.get(FORWARDED_HEADER, ""))
             return self.parse_map_game_data(data, ip)
 
         return "wrong"

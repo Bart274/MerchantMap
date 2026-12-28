@@ -94,6 +94,12 @@ def get_args():
         action="append",
     )
     parser.add_argument(
+        "--game-webhook-forward",
+        help="Url to send the data received on /game_webhook on to, as <url> or <url>|<secret>. Can be a list.",
+        default=[],
+        action="append",
+    )
+    parser.add_argument(
         "--admin-password",
         help="Password of the admin page at /admin (any user name). Without it there is no admin page.",
         default="",
@@ -573,6 +579,8 @@ def _censor_args_namespace(args, censored_tag, empty_tag):
         "db_user",
         "db_pass",
         "admin_password",
+        "map_security",
+        "game_webhook_forward",
         "db_host",
         "db_port",
         "trusted_proxies",
