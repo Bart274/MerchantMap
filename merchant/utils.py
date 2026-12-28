@@ -93,6 +93,11 @@ def get_args():
         default=[],
         action="append",
     )
+    parser.add_argument(
+        "--admin-password",
+        help="Password of the admin page at /admin (any user name). Without it there is no admin page.",
+        default="",
+    )
     parser.add_argument("-C", "--cors", help="Enable CORS on web server.", action="store_true", default=False)
     parser.add_argument(
         "-cd",
@@ -563,6 +568,7 @@ def _censor_args_namespace(args, censored_tag, empty_tag):
         "db_name",
         "db_user",
         "db_pass",
+        "admin_password",
         "db_host",
         "db_port",
         "trusted_proxies",

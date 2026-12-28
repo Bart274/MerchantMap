@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="robots" content="noindex">
+
+        <title>{{mapname}} - Admin</title>
+
+        <link rel="icon" href="{{ url_for('static', filename='images/appicons/favicon.png').lstrip('/') }}" type="image/png">
+        <link rel="stylesheet" href="{{ url_for('static', filename='dist/css/admin.min.css').lstrip('/') }}">
+
+        <meta name="theme-color" content="#3b3b3b">
+    </head>
+    <body class="adminPage">
+        {% include '_page_header.html' %}
+        <div align="center">
+            <span id="resultcount">0 Users found.</span>
+            <span id="deletenote">Deleting a user removes its account, location actions, settlements and ranking positions. The user is back once the map receives its data again.</span>
+            <span id="message"></span>
+            <div id="loader_placeholder">
+                <div class="loader"></div>
+            </div>
+        </div>
+
+        <table id="myTable">
+            <thead>
+                <tr class="header">
+                    <th>User</th>
+                    <th>Player ID</th>
+                    <th>Settlements</th>
+                    <th>Last Seen</th>
+                    <th>Last IP</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+        <!-- Load JS libs before custom scripts. -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment.min.js"></script>
+        <script src="{{ url_for('static', filename='dist/js/admin.min.js').lstrip('/') }}"></script>
+    </body>
+</html>

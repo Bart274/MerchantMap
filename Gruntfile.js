@@ -26,6 +26,7 @@ module.exports = function (grunt) {
                     'static/dist/css/claimable.built.css': 'static/sass/claimable.scss',
                     'static/dist/css/rankings.built.css': 'static/sass/rankings.scss',
                     'static/dist/css/leaderboard.built.css': 'static/sass/leaderboard.scss',
+                    'static/dist/css/admin.built.css': 'static/sass/admin.scss',
                     'static/dist/css/herds.built.css': 'static/sass/herds.scss',
                     'static/dist/css/ruines.built.css': 'static/sass/ruines.scss',
                     'static/dist/css/mobile.built.css': 'static/sass/mobile.scss'
@@ -48,6 +49,7 @@ module.exports = function (grunt) {
                     'static/dist/js/claimable.built.js': 'static/js/claimable.js',
                     'static/dist/js/rankings.built.js': 'static/js/rankings.js',
                     'static/dist/js/leaderboard.built.js': 'static/js/leaderboard.js',
+                    'static/dist/js/admin.built.js': 'static/js/admin.js',
                     'static/dist/js/herds.built.js': 'static/js/herds.js',
                     'static/dist/js/ruines.built.js': 'static/js/ruines.js',
                     'static/dist/js/label.built.js': 'static/js/label.js',
@@ -75,6 +77,7 @@ module.exports = function (grunt) {
                     'static/dist/js/claimable.min.js': 'static/dist/js/claimable.built.js',
                     'static/dist/js/rankings.min.js': 'static/dist/js/rankings.built.js',
                     'static/dist/js/leaderboard.min.js': 'static/dist/js/leaderboard.built.js',
+                    'static/dist/js/admin.min.js': 'static/dist/js/admin.built.js',
                     'static/dist/js/herds.min.js': 'static/dist/js/herds.built.js',
                     'static/dist/js/ruines.min.js': 'static/dist/js/ruines.built.js',
                     'static/dist/js/label.min.js': 'static/dist/js/label.built.js',
@@ -136,6 +139,7 @@ module.exports = function (grunt) {
                     'static/dist/css/claimable.min.css': 'static/dist/css/claimable.built.css',
                     'static/dist/css/rankings.min.css': 'static/dist/css/rankings.built.css',
                     'static/dist/css/leaderboard.min.css': 'static/dist/css/leaderboard.built.css',
+                    'static/dist/css/admin.min.css': 'static/dist/css/admin.built.css',
                     'static/dist/css/herds.min.css': 'static/dist/css/herds.built.css',
                     'static/dist/css/ruines.min.css': 'static/dist/css/ruines.built.css',
                     'static/dist/css/mobile.min.css': 'static/dist/css/mobile.built.css'

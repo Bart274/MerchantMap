@@ -359,6 +359,38 @@ class Account(LatLongModel):
         return accounts
 
     @staticmethod
+    def get_admin_users():
+        """Return the users of the map for the admin page, the last seen first."""
+        with Account.database():
+            users = list(
+                Account.select(
+                    Account.uuid, Account.username, Account.call_title, Account.last_scanned, Account.last_ip
+                )
+                .order_by(Account.last_scanned.desc())
+                .dicts()
+            )
+            settlement_counts = dict(
+                Settlement.select(Settlement.player_id, peewee.fn.COUNT(Settlement.uuid))
+                .group_by(Settlement.player_id)
+                .tuples()
+            )
+        for user in users:
+            user["settlements"] = settlement_counts.get(user["uuid"], 0)
+        return users
+
+    @staticmethod
+    def delete_user(player_id):
+        """Delete the account of player_id with its location actions, settlements and ranking positions. Return
+        whether the account existed."""
+        with Account.database():
+            with Account.database().atomic():
+                deleted = Account.delete().where(Account.uuid == player_id).execute()
+                if deleted:
+                    for model in (LocationAction, Settlement, RankingEntry):
+                        model.delete().where(model.player_id == player_id).execute()
+        return deleted > 0
+
+    @staticmethod
     def get_all_accounts():
         with Account.database():
             query = Account.select().dicts()

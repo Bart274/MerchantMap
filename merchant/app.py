@@ -1,4 +1,5 @@
 import calendar
+import hmac
 import logging
 import json
 import time
@@ -9,6 +10,7 @@ from datetime import UTC, datetime
 from bisect import bisect_left
 from flask import (
     Flask,
+    Response,
     abort,
     jsonify,
     render_template,
@@ -156,6 +158,9 @@ class MerchantApp(Flask):
 
         if not args.map_only:
             self.route("/game_webhook", methods=["GET", "POST"])(self.game_webhook)
+            self.route("/admin", methods=["GET"])(self.adminview)
+            self.route("/raw_admin", methods=["POST"])(self.raw_admin)
+            self.route("/admin_delete", methods=["POST"])(self.admin_delete)
 
         self.route("/search_control", methods=["GET"])(self.get_search_control)
         self.route("/search_control", methods=["POST"])(self.post_search_control)
@@ -747,6 +752,51 @@ class MerchantApp(Flask):
 
     def rankingsview(self):
         return self._ranking_page("rankings.html")
+
+    @staticmethod
+    def _admin_denied():
+        """Return the response refusing a request to the admin page, or None when it has the admin password.
+
+        HTTP basic authentication with any user name. Without admin-password in the config, there is no admin page.
+        """
+        password = get_args().admin_password
+        if not password:
+            abort(404)
+        auth = request.authorization
+        if auth and auth.type == "basic":
+            if hmac.compare_digest((auth.password or "").encode(), password.encode()):
+                return None
+            log.warning("Wrong admin password from %s.", request.remote_addr)
+            # Slows down guessing.
+            time.sleep(1)
+        return Response(
+            "The admin password is required.", 401, {"WWW-Authenticate": 'Basic realm="Admin", charset="UTF-8"'}
+        )
+
+    def adminview(self):
+        denied = self._admin_denied()
+        if denied:
+            return denied
+        return render_template("admin.html", mapname=get_args().mapname)
+
+    def raw_admin(self):
+        denied = self._admin_denied()
+        if denied:
+            return denied
+        return jsonify({"users": Account.get_admin_users()})
+
+    def admin_delete(self):
+        denied = self._admin_denied()
+        if denied:
+            return denied
+        # The browser adds the password to the requests of other sites too, but those cannot send this header.
+        if request.headers.get("X-Requested-With") != "XMLHttpRequest":
+            return jsonify({"error": "Only the admin page can delete a user."}), 400
+        player_id = _int_or_none(request.form.get("uuid"))
+        if not player_id or not Account.delete_user(player_id):
+            return jsonify({"error": "Unknown user."}), 404
+        log.info("User %s deleted by the admin at %s.", player_id, request.remote_addr)
+        return jsonify({"uuid": player_id})
 
     def leaderboardview(self):
         return self._ranking_page("leaderboard.html")
