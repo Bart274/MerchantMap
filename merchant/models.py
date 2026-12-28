@@ -62,12 +62,9 @@ CLAIM_MIN_DEGREES = 0.0025
 # The claimable locations searched for each commodity around the castle, and around the player: the distinct ones
 # of both are shown.
 CLAIMABLE_PER_COMMODITY = 3
-# Half the side, in degrees, of the boxes around the center searched for claimable locations: the next one is tried
-# while a commodity has fewer than CLAIMABLE_PER_COMMODITY locations.
-CLAIMABLE_SEARCH_DEGREES = (0.02, 0.05, 0.1, 0.2)
-# The radii in km searched next, one after the other, only for the commodities still short of locations after the
-# largest box and only on their land types: the wider areas stay cheap to load.
-CLAIMABLE_EXTENDED_SEARCH_KM = (50, 100)
+# The radii in km around the castle and around the player searched for claimable locations, one after the other while a
+# commodity has fewer than CLAIMABLE_PER_COMMODITY locations. A lower yield is only searched after the last one.
+CLAIMABLE_SEARCH_KM = (2, 5, 11, 22, 50, 100)
 # The km in one degree of latitude, and of longitude at the equator.
 KM_PER_DEGREE = 111.32
 
@@ -757,14 +754,10 @@ class Location(LatLongModel):
         return locations
 
     @staticmethod
-    def _claimable_candidates(
-        center_lat, center_lng, settlement_locations, land_type_ids, half_side, half_side_lng=None
-    ):
+    def _claimable_candidates(center_lat, center_lng, settlement_locations, land_type_ids, half_side, half_side_lng):
         """Return the unclaimed locations of land_type_ids within half_side degrees of the center in latitude and
-        half_side_lng (half_side by default) in longitude that the player can settle (see CLAIM_MIN_DEGREES), nearest
+        half_side_lng in longitude that the player can settle (see CLAIM_MIN_DEGREES), nearest
         first, with their distance in meters from the center."""
-        if half_side_lng is None:
-            half_side_lng = half_side
         with Location.database():
             query = list(
                 Location.select(
@@ -801,67 +794,93 @@ class Location(LatLongModel):
         return candidates
 
     @staticmethod
-    def _nearest_claimable(center_lat, center_lng, settlement_locations, commodities, yields):
-        """Return, by commodity id, the CLAIMABLE_PER_COMMODITY nearest locations to the center the player can settle,
-        nearest first with their distance in meters from the center, and the km searched around the center for them.
+    def _search_box(center_lat, radius_km):
+        """Return half the side, in degrees of latitude and of longitude, of the box around radius_km."""
+        half_side = radius_km / KM_PER_DEGREE
+        return half_side, half_side / max(math.cos(math.radians(center_lat)), 0.01)
 
-        The smallest box of CLAIMABLE_SEARCH_DEGREES that gives every commodity its locations is searched, or the
-        largest one; the commodities still short of locations are then searched within CLAIMABLE_EXTENDED_SEARCH_KM,
-        on their own land types only. yields holds the (land_type_id, commodity_id) pairs gathered.
-        """
-        land_type_ids = {land_type_id for land_type_id, _commodity_id in yields}
-        nearest = {}
-        for half_side in CLAIMABLE_SEARCH_DEGREES:
-            candidates = Location._claimable_candidates(
-                center_lat, center_lng, settlement_locations, land_type_ids, half_side
-            )
-            nearest = {
-                commodity["id"]: [
-                    location for location in candidates if (location["land_type_id"], commodity["id"]) in yields
-                ][:CLAIMABLE_PER_COMMODITY]
-                for commodity in commodities
-            }
-            if all(len(locations) == CLAIMABLE_PER_COMMODITY for locations in nearest.values()):
-                break
-        search_km = dict.fromkeys(nearest, round(half_side * KM_PER_DEGREE))
-
-        for radius_km in CLAIMABLE_EXTENDED_SEARCH_KM:
-            missing_ids = {
-                commodity_id
-                for commodity_id, locations in nearest.items()
-                if len(locations) < CLAIMABLE_PER_COMMODITY
-            }
-            if not missing_ids:
-                break
-            missing_land_type_ids = {
-                land_type_id for land_type_id, commodity_id in yields if commodity_id in missing_ids
-            }
-            half_side = radius_km / KM_PER_DEGREE
-            half_side_lng = half_side / max(math.cos(math.radians(center_lat)), 0.01)
-            candidates = [
-                location
-                for location in Location._claimable_candidates(
-                    center_lat,
-                    center_lng,
-                    settlement_locations,
-                    missing_land_type_ids,
-                    half_side,
-                    half_side_lng,
+    @staticmethod
+    def _unclaimed_land_type_ids(center_lat, center_lng, radius_km):
+        """Return the ids of the land types with an unclaimed location in the box of radius_km around the center."""
+        half_side, half_side_lng = Location._search_box(center_lat, radius_km)
+        with Location.database():
+            query = (
+                Location.select(Location.land_type_id)
+                .where(
+                    (Location.occupation_id == 0)
+                    & (Location.latitude >= center_lat - half_side)
+                    & (Location.latitude <= center_lat + half_side)
+                    & (Location.longitude >= center_lng - half_side_lng)
+                    & (Location.longitude <= center_lng + half_side_lng)
                 )
-                if location["distance"] <= radius_km * 1000
-            ]
-            for commodity_id in missing_ids:
-                nearest[commodity_id] = [
-                    location for location in candidates if (location["land_type_id"], commodity_id) in yields
-                ][:CLAIMABLE_PER_COMMODITY]
-                search_km[commodity_id] = radius_km
+                .distinct()
+                .tuples()
+            )
+            return {land_type_id for (land_type_id,) in query}
+
+    @staticmethod
+    def _nearest_claimable(center_lat, center_lng, settlement_locations, commodities, yields):
+        """Return, by commodity id, the CLAIMABLE_PER_COMMODITY locations around the center the player can settle, with
+        their distance in meters from the center, and the km searched around the center for them.
+
+        The locations of the land types with the highest yield of the commodity come first, the nearest first. Those
+        of the next lower yield are only searched for the locations still missing after all of CLAIMABLE_SEARCH_KM,
+        and so on. yields holds the yield of the (land_type_id, commodity_id) pairs gathered.
+        """
+        nearest = {commodity["id"]: [] for commodity in commodities}
+        search_km = dict.fromkeys(nearest, CLAIMABLE_SEARCH_KM[-1])
+
+        # The land types of each commodity by yield, the lowest first as they are popped from the end. Those without
+        # any location in the widest search are left out, so no search is spent on them.
+        available = Location._unclaimed_land_type_ids(center_lat, center_lng, CLAIMABLE_SEARCH_KM[-1])
+        levels = {commodity_id: {} for commodity_id in nearest}
+        for (land_type_id, commodity_id), base_yield in yields.items():
+            if commodity_id in levels and land_type_id in available:
+                levels[commodity_id].setdefault(base_yield, set()).add(land_type_id)
+        levels = {
+            commodity_id: [land_type_ids for _yield, land_type_ids in sorted(by_yield.items(), key=lambda i: i[0])]
+            for commodity_id, by_yield in levels.items()
+        }
+
+        while True:
+            # The next yield of every commodity still short of locations: searched together, wider and wider.
+            searched = {
+                commodity_id: commodity_levels.pop()
+                for commodity_id, commodity_levels in levels.items()
+                if commodity_levels and len(nearest[commodity_id]) < CLAIMABLE_PER_COMMODITY
+            }
+            if not searched:
+                break
+            for radius_km in CLAIMABLE_SEARCH_KM:
+                candidates = [
+                    location
+                    for location in Location._claimable_candidates(
+                        center_lat,
+                        center_lng,
+                        settlement_locations,
+                        set().union(*searched.values()),
+                        *Location._search_box(center_lat, radius_km),
+                    )
+                    if location["distance"] <= radius_km * 1000
+                ]
+                for commodity_id, land_type_ids in list(searched.items()):
+                    missing = CLAIMABLE_PER_COMMODITY - len(nearest[commodity_id])
+                    found = [location for location in candidates if location["land_type_id"] in land_type_ids][:missing]
+                    if len(found) == missing or radius_km == CLAIMABLE_SEARCH_KM[-1]:
+                        nearest[commodity_id] += found
+                        del searched[commodity_id]
+                if not searched:
+                    break
         return nearest, search_km
 
     @staticmethod
     def get_claimable(player_id):
         """Return the locations the player can settle, for each commodity gathered on a land type: the distinct
         locations among the CLAIMABLE_PER_COMMODITY nearest to the castle of the player and the
-        CLAIMABLE_PER_COMMODITY nearest to its current position; None when the player is unknown.
+        CLAIMABLE_PER_COMMODITY nearest to its current position; None when the player is unknown. Those of the land
+        types with the highest yield of the commodity go first: a lower yield only fills the places left (see
+        _nearest_claimable). The best_yield of a commodity is its highest one on any land type, and is_best_yield tells
+        whether a location has it.
 
         A location is claimable when it is unclaimed (occupation 0) and not within CLAIM_MIN_DEGREES of one of the
         player's settlements. Each carries the base yield of the commodity on its land type and its distance in meters
@@ -936,11 +955,12 @@ class Location(LatLongModel):
                 (row["land_type_id"], row["commodity_id"]): row["yield_percentage"]
                 for row in LandTypeCommodity.select().dicts()
             }
-        land_type_ids = {land_type_id for land_type_id, _commodity_id in yields}
-        if not land_type_ids:
+        if not yields:
             return result
+        for commodity in commodities:
+            commodity["best_yield"] = max(yields[(land_type_id, commodity["id"])] for land_type_id in commodity["land_type_ids"])
 
-        # The nearest locations to the castle come first, then those nearest to the player not among them. near
+        # The locations around the castle come first, then those around the player not among them. near
         # gives, by commodity and location, the centers the location is among the nearest of: a location can be near
         # the castle for one commodity and only near the player for another.
         shown = {}
@@ -981,14 +1001,14 @@ class Location(LatLongModel):
 
         # A location can be among the nearest of several commodities: each gets its own row with its base yield.
         for commodity in commodities:
-            commodity["locations"] = [
-                dict(
-                    location,
-                    base_yield=yields[(location["land_type_id"], commodity["id"])],
-                    near=near[commodity["id"]][location["uuid"]],
-                )
-                for location in commodity["locations"]
-            ]
+            rows = []
+            for location in commodity["locations"]:
+                row = dict(location)
+                row["base_yield"] = yields[(location["land_type_id"], commodity["id"])]
+                row["is_best_yield"] = row["base_yield"] == commodity["best_yield"]
+                row["near"] = near[commodity["id"]][location["uuid"]]
+                rows.append(row)
+            commodity["locations"] = sorted(rows, key=lambda row: -row["base_yield"])
         if args.china and result["castle"]:
             result["castle"]["latitude"], result["castle"]["longitude"] = transform_from_wgs_to_gcj(
                 result["castle"]["latitude"], result["castle"]["longitude"]

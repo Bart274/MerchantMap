@@ -61,13 +61,22 @@ html, body {
 }
 
 #myTable {
-  // Which search found the location: near the castle, near the player or both.
-  .near-tag {
+  // Which search found the location: near the castle, near the player or both; and whether its yield is the highest.
+  .near-tag,
+  .yield-tag {
     border-radius: 4px;
     font-size: 13px;
     margin-left: 6px;
     padding: 1px 6px;
     white-space: nowrap;
+  }
+
+  .best-yield {
+    @include m-status($m-green);
+  }
+
+  .lower-yield {
+    @include m-status($m-red);
   }
 
   .near-castle {

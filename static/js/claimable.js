@@ -9,6 +9,8 @@ var hideOwned = localStorage.getItem('claimable_hide_owned') === 'true'
 var minUpdateDelay = 300000 // Minimum delay between updates (in ms).
 var lastRawUpdateTime = new Date()
 
+var LOWER_YIELD_NOTE = 'A lower yield is only shown when fewer than 3 locations with a higher one were found.'
+
 function escapeHtml(text) {
     return $('<div/>').text(text == null ? '' : String(text)).html()
 }
@@ -73,11 +75,20 @@ function nearTag(location) {
     return ''
 }
 
+// The tag telling whether the land type of the location has the highest yield of the commodity.
+function yieldTag(commodity, location) {
+    if (location['is_best_yield']) {
+        return ' <span class="yield-tag best-yield" title="No land type has a higher yield of this commodity">Highest yield</span>'
+    }
+    return ' <span class="yield-tag lower-yield" title="Not enough claimable locations with a higher yield were found">' +
+        'Lower yield, highest is ' + formatAmount(commodity['best_yield']) + '</span>'
+}
+
 function locationRow(commodity, location) {
     var name = escapeHtml(location['land_type_name'] || 'Land type ' + location['land_type_id'])
     return '<tr class="location-row" data-commodity="' + commodity['id'] + '">' +
         '<td><img src="' + escapeHtml(location['sprite']) + '" class="sprite" alt=""/> ' + name + nearTag(location) + '</td>' +
-        '<td>' + formatAmount(location['base_yield']) + '</td>' +
+        '<td>' + formatAmount(location['base_yield']) + yieldTag(commodity, location) + '</td>' +
         '<td class="castle-column">' + distanceText(location['distance_castle']) + '</td>' +
         '<td>' + distanceText(location['distance_player']) + '</td>' +
         '<td>' + moment(location['last_scanned']).fromNow() + '</td>' +
@@ -146,18 +157,18 @@ function showClaimable(data) {
     }
     var castle = data['castle']
     if (castle && data['centers'].indexOf('player') !== -1) {
-        $('#resultcount').html('The nearest claimable locations to ' +
+        $('#resultcount').html('The nearest claimable locations with the highest yield to ' +
             escapeHtml(castle['name']) + ' Castle (' + distanceText(castle['distance_player']) + ' from you) ' +
-            'and to your current position, at least 2 tiles away from your settlements. ' +
+            'and to your current position, at least 2 tiles away from your settlements. ' + LOWER_YIELD_NOTE + ' ' +
             '<a target="_blank" href="' + mapLink(castle['latitude'], castle['longitude']) + '">View the castle on the map</a>')
     } else if (castle) {
-        $('#resultcount').html('The nearest claimable locations to ' +
+        $('#resultcount').html('The nearest claimable locations with the highest yield to ' +
             escapeHtml(castle['name']) + ' Castle, at least 2 tiles away from your settlements (your position is not ' +
-            'known). ' +
+            'known). ' + LOWER_YIELD_NOTE + ' ' +
             '<a target="_blank" href="' + mapLink(castle['latitude'], castle['longitude']) + '">View the castle on the map</a>')
     } else {
-        $('#resultcount').text('No castle known for this player: the nearest claimable locations to your current ' +
-            'position, at least 2 tiles away from your settlements.')
+        $('#resultcount').text('No castle known for this player: the nearest claimable locations with the highest yield to your ' +
+            'current position, at least 2 tiles away from your settlements. ' + LOWER_YIELD_NOTE)
     }
     $('#myTable tbody').html(data['commodities'].map(function (commodity) {
         return commodityRows(data, commodity)
