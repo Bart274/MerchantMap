@@ -213,11 +213,12 @@ class MerchantApp(Flask):
         center = data.get("center", {})
         player = data.get("player", {})
         locations_dict = data.get("locations", [])
-        realms_dict = data.get("realm", [])
+        # The app sends None when it has no realm.
+        realms_dict = data.get("realm") or []
         if not center or not player or not locations_dict:
             return "error"
 
-        scout_size = data.get("scout_size", 3)
+        scout_size = data.get("scout_size")
 
         lat = center.get("lat", 0)
         lng = center.get("lng", 0)
@@ -246,9 +247,7 @@ class MerchantApp(Flask):
             coordinates = location_dict.get("coordinates", {})
             latitude = coordinates.get("lat", 0)
             longitude = coordinates.get("lng", 0)
-            land_type_id = location_dict.get("land_type_id", 0)
-            district_id = location_dict.get("district_id", 0)
-            occupation_id = location_dict.get("occupation_id", 0)
+            occupation_id = location_dict.get("occupation_id") or 0
             location_player_id = location_dict.get("player_id", None)
             player_name = location_dict.get("player_name", None)
             name = location_dict.get("name", None)
@@ -259,9 +258,6 @@ class MerchantApp(Flask):
                 "uuid": uuid,
                 "latitude": round(latitude, 5),
                 "longitude": round(longitude, 5),
-                "land_type_id": land_type_id,
-                "district_id": district_id,
-                "occupation_id": occupation_id,
                 "player_id": location_player_id,
                 "player_name": player_name,
                 "name": name,
@@ -270,6 +266,10 @@ class MerchantApp(Flask):
                 "last_scanned": now_date,
             }
 
+            # The app sends None for a number it does not have: the one stored is kept.
+            for key in ("land_type_id", "district_id", "occupation_id"):
+                if location_dict.get(key) is not None:
+                    location_data[key] = location_dict[key]
             if "population" in location_dict:
                 location_data["population"] = location_dict["population"]
             if "player_relation" in location_dict:
@@ -298,7 +298,7 @@ class MerchantApp(Flask):
             location_id = realm_dict.get("location_id", 0)
             name = realm_dict.get("name", "")
             settlement_type = realm_dict.get("type", "")
-            settlement_type_id = realm_dict.get("type_id", 0)
+            settlement_type_id = realm_dict.get("type_id") or 0
             coordinates = realm_dict.get("coordinates", {})
             latitude = coordinates.get("lat", 0)
             longitude = coordinates.get("lng", 0)
@@ -355,7 +355,8 @@ class MerchantApp(Flask):
 
         if lat != 0 and lng != 0:
             scan_location = ScannedLocation.get_by_loc([lat, lng])
-            scan_location["scout_size"] = scout_size
+            if scout_size:
+                scan_location["scout_size"] = scout_size
             ScannedLocation.update_band(scan_location, now_date)
             self.db_update_queue.put((ScannedLocation, {0: scan_location}))
 
