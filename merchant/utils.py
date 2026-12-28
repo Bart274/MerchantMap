@@ -311,6 +311,10 @@ def get_args():
 
     args = parser.parse_args()
 
+    # An empty value, as docker-compose.yml gives when it is not set in .env, is read as a list of one empty string:
+    # it means no secret is needed.
+    args.map_security = [secret for secret in args.map_security if secret.strip()]
+
     # Allow status name and date formatting in log filename.
     args.log_filename = strftime(args.log_filename)
 
